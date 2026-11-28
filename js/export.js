@@ -255,7 +255,7 @@
       var bassFeel = sec.bassFeel || songState.bassFeel || 'root';
       var playStyle = sec.playStyle || songState.playStyle || 'strum';
       var groove = sec.groove || songState.groove || 'pop';
-      var drumKit = sec.drumKit || (Audio && Audio.getGroovePreset ? Audio.getGroovePreset(groove).kit : initKit);
+      var drumKit = sec.drumKit || songState.drumKit || (Audio && Audio.getGroovePreset ? Audio.getGroovePreset(groove).kit : initKit) || initKit;
       var dkProg = kitProgMap[drumKit] || 0x00;
       if (dkProg !== lastDrumKitProg && tickCursor > 0) {
         drumEvents.push({ tick: tickCursor, bytes: [0xc9, dkProg] });
@@ -594,7 +594,7 @@
 
     var dry = offline.createGain();
     var wet = offline.createGain();
-    var needsReverb = !(songState.muteChords && songState.muteBass && songState.muteMelody);
+    var needsReverb = !(songState.muteChords && songState.muteBass && songState.muteMelody && songState.muteDrums);
     var reverbHp = null;
     var conv = null;
     if (needsReverb) {
@@ -603,7 +603,7 @@
       reverbHp.frequency.value = 190;
       reverbHp.Q.value = 0.707;
       conv = offline.createConvolver();
-      conv.buffer = Audio.createReverbIR(offline, 2.0, 2.6);
+      conv.buffer = Audio.createReverbIR(offline, 1.15, 2.6);
     }
     var comp = offline.createDynamicsCompressor();
     comp.threshold.value = -13;
@@ -616,7 +616,7 @@
     var softClip = offline.createWaveShaper();
     if (Audio && Audio.createSoftClipCurve) {
       softClip.curve = Audio.createSoftClipCurve(offline);
-      softClip.oversample = '2x';
+      softClip.oversample = 'none';
     }
     var rawVol = Number(songState.volume);
     var master = offline.createGain();
@@ -641,7 +641,7 @@
     // Single-pass routing matching live ensureContext() graph
     var chordDest = { dry: dry, wet: reverbHp };
     var leadDest = { dry: dry, wet: reverbHp };
-    var dryOnlyDest = { dry: dry, wet: null };
+    var drumDest = { dry: dry, wet: reverbHp };
 
     // Schedule chords, melody, and drums onto offline graph honoring variable beats, fills, swing, custom kits & stems
     var timeCursor = 0.05;
@@ -673,7 +673,7 @@
       var secPlayStyle = sec.playStyle || songState.playStyle;
       var secBassFeel = sec.bassFeel || songState.bassFeel;
       var secGroove = sec.groove || songState.groove;
-      var secKit = sec.drumKit || (Audio && Audio.getGroovePreset ? Audio.getGroovePreset(secGroove).kit : songState.drumKit) || 'studio';
+      var secKit = sec.drumKit || songState.drumKit || (Audio && Audio.getGroovePreset ? Audio.getGroovePreset(secGroove).kit : 'studio') || 'studio';
       var secPat = (sec.useCustomBeat && sec.beatPattern) ? sec.beatPattern : (secGroove === 'custom' ? songState.beatPattern : null);
       var rawSwW = (sec.swing !== undefined && sec.swing !== null && sec.swing !== '')
         ? Number(sec.swing)
@@ -713,9 +713,9 @@
             var hitTime = chordTime + st * secPerSixteenth + swOffW;
             if ((trFillW || perFillW) && secGroove !== 'click' && Audio.scheduleDrumFillStep) {
               var subFillW = trFillW ? (st - (lItem.sixteenthSteps - 4)) : (stepInBar - 12);
-              Audio.scheduleDrumFillStep(offline, dryOnlyDest, subFillW, hitTime, secKit);
+              Audio.scheduleDrumFillStep(offline, drumDest, subFillW, hitTime, secKit);
             } else {
-              Audio.scheduleDrumStep(offline, dryOnlyDest, secGroove, stepInBar, hitTime, secPat, secKit);
+              Audio.scheduleDrumStep(offline, drumDest, secGroove, stepInBar, hitTime, secPat, secKit);
             }
           }
         }

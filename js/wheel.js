@@ -338,14 +338,22 @@
 
           groupEl.addEventListener('pointerdown', function (ev) {
             if (ev.pointerType !== 'mouse') {
-              // Allow vertical page scroll cleanly; differentiate tap vs drag vs 520ms long-press
-              var state = { x: ev.clientX, y: ev.clientY, moved: false, longPressed: false, timer: null };
+              if (Audio && Audio.ensureContext) Audio.ensureContext();
+              var didPreview = false;
+              if (isZen && typeof opts.onWedgeTouchPreview === 'function') {
+                if (ev.cancelable) ev.preventDefault();
+                triggerFlash();
+                opts.onWedgeTouchPreview(rKey, idx, { event: ev });
+                didPreview = true;
+              }
+              // Differentiate tap vs drag vs 520ms long-press per pointerId
+              var state = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false, longPressed: false, previewedAudio: didPreview, timer: null };
               state.timer = setTimeout(function () {
                 if (!state.moved && touchState === state) {
                   state.longPressed = true;
                   lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
                   triggerFlash();
-                  onWedgeActivate(rKey, idx, { auditionOnly: true, isLongPress: true, event: ev });
+                  onWedgeActivate(rKey, idx, { auditionOnly: true, isLongPress: true, skipAudio: state.previewedAudio, event: ev });
                 }
               }, 520);
               touchState = state;
@@ -371,7 +379,7 @@
           });
 
           groupEl.addEventListener('pointermove', function (ev) {
-            if (!touchState || ev.pointerType === 'mouse') return;
+            if (!touchState || ev.pointerType === 'mouse' || touchState.pointerId !== ev.pointerId) return;
             if (Math.hypot(ev.clientX - touchState.x, ev.clientY - touchState.y) > 20) {
               touchState.moved = true;
               if (touchState.timer) {
@@ -382,7 +390,7 @@
           });
 
           groupEl.addEventListener('pointerup', function (ev) {
-            if (!touchState || ev.pointerType === 'mouse') return;
+            if (!touchState || ev.pointerType === 'mouse' || touchState.pointerId !== ev.pointerId) return;
             var st = touchState;
             touchState = null;
             if (st.timer) {
@@ -398,13 +406,14 @@
             if (!st.moved) {
               if (ev.cancelable) ev.preventDefault();
               lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
-              triggerFlash();
-              onWedgeActivate(rKey, idx, { auditionOnly: false, event: ev });
+              if (!st.previewedAudio) triggerFlash();
+              onWedgeActivate(rKey, idx, { auditionOnly: false, skipAudio: st.previewedAudio, event: ev });
             }
           });
 
-          groupEl.addEventListener('pointercancel', function () {
-            if (touchState && touchState.timer) {
+          groupEl.addEventListener('pointercancel', function (ev) {
+            if (!touchState || (ev && touchState.pointerId !== ev.pointerId)) return;
+            if (touchState.timer) {
               clearTimeout(touchState.timer);
             }
             touchState = null;
@@ -588,6 +597,8 @@
       }
     });
 
+    var lastStaticWedgeSig = null;
+
     function update(state) {
       var analysis = state.wheelAnalysis;
       var progressionChords = state.progressionChords || [];
@@ -598,11 +609,32 @@
       var zoomToKey = Boolean(state.zoomToKey);
       var rotDeg = zoomToKey ? -(analysis.kCenter * 30) : 0;
 
-      svg.setAttribute('viewBox', zoomToKey ? '64 4 632 456' : '0 0 760 760');
-      svg.classList.toggle('is-key-zoomed', zoomToKey);
-      rotatableLayer.setAttribute('transform', rotDeg ? ('rotate(' + rotDeg + ' ' + CX + ' ' + CY + ')') : '');
-      hubNotesText.setAttribute('y', String(zoomToKey ? (CY + 42) : (CY + 48)));
-      if (hubBackdropCircle) hubBackdropCircle.setAttribute('r', '118');
+      var sugSigParts = [];
+      for (var sg = 0; sg < Math.min(3, nextSuggestions.length); sg++) {
+        sugSigParts.push(nextSuggestions[sg].rootPc + ':' + nextSuggestions[sg].baseQuality);
+      }
+      var progSigParts = [];
+      for (var ps = 0; ps < progressionChords.length; ps++) {
+        progSigParts.push(progressionChords[ps].normalizedSymbol || progressionChords[ps].symbol);
+      }
+      var staticWedgeSig = [
+        analysis.tonicPc,
+        analysis.modeKey,
+        extMode,
+        zoomToKey ? '1' : '0',
+        sugSigParts.join(','),
+        progSigParts.join(',')
+      ].join('|');
+      var refreshAllWedgeMeta = (staticWedgeSig !== lastStaticWedgeSig);
+      lastStaticWedgeSig = staticWedgeSig;
+
+      if (refreshAllWedgeMeta) {
+        svg.setAttribute('viewBox', zoomToKey ? '64 4 632 456' : '0 0 760 760');
+        svg.classList.toggle('is-key-zoomed', zoomToKey);
+        rotatableLayer.setAttribute('transform', rotDeg ? ('rotate(' + rotDeg + ' ' + CX + ' ' + CY + ')') : '');
+        hubNotesText.setAttribute('y', String(zoomToKey ? (CY + 42) : (CY + 48)));
+        if (hubBackdropCircle) hubBackdropCircle.setAttribute('r', '118');
+      }
 
       // Update key bezel active tonic marker + roving tabindex + generous theory tooltip
       var tonicIdx = Theory.getWheelIndexForPc(analysis.tonicPc);
@@ -675,10 +707,19 @@
       }
 
       // Update all 36 wedges
+      var tonicIdxW = Theory.getWheelIndexForPc(analysis.tonicPc);
+      var defaultTabId = selectedId || ('major-' + tonicIdxW);
       for (var w = 0; w < analysis.wedges.length; w++) {
         var wInfo = analysis.wedges[w];
         var ref = wedgeRefs[wInfo.id];
         if (!ref) continue;
+
+        var isSelW = selectedId === wInfo.id;
+        ref.group.classList.toggle('is-selected', isSelW);
+        ref.group.classList.toggle('is-playing', playingId === wInfo.id);
+        ref.group.setAttribute('tabindex', wInfo.id === defaultTabId ? '0' : '-1');
+
+        if (!refreshAllWedgeMeta) continue;
 
         var displaySymbol = wInfo.symbol;
         if (extMode !== 'triad') {
@@ -702,7 +743,7 @@
             (wInfo.isDiatonic ? 'in key, ' : 'chromatic, ') +
             wInfo.harmonicFunction +
             (sugRank > 0 ? ', suggested next #' + sugRank : '') +
-            (selectedId === wInfo.id ? ', selected' : '') +
+            (isSelW ? ', selected' : '') +
             ')'
         );
 
@@ -718,11 +759,6 @@
         ref.group.classList.toggle('func-borrowed', wInfo.harmonicFunction === 'borrowed');
         ref.group.classList.toggle('func-secondary', wInfo.harmonicFunction === 'secondary');
         ref.group.classList.toggle('is-in-progression', Boolean(progWedgeMap[wInfo.id]));
-        ref.group.classList.toggle('is-selected', selectedId === wInfo.id);
-        ref.group.classList.toggle('is-playing', playingId === wInfo.id);
-        var defaultTabId = selectedId || ('major-' + tonicIdx);
-        ref.group.setAttribute('tabindex', wInfo.id === defaultTabId ? '0' : '-1');
-
         ref.group.classList.toggle('is-suggested', sugRank > 0);
         ref.group.classList.toggle('is-suggested-top', sugRank === 1);
       }

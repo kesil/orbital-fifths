@@ -9790,9 +9790,38 @@
     return { label: '100% Original Progression', tone: 'violet' };
   }
 
+  var lastMatchCacheKey = null;
+  var lastMatchCacheVal = null;
+
+  function buildMatchCacheKey(userChordObjs, filters, preferFlats) {
+    var chParts = [];
+    var list = userChordObjs || [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c) continue;
+      chParts.push(c.rootPc + ':' + (c.baseQuality || 'maj') + ':' + (c.ext || ''));
+    }
+    return [
+      chParts.join(','),
+      preferFlats ? '1' : '0',
+      filters.genre || 'ALL',
+      filters.era || 'ALL',
+      filters.sortBy || 'popular',
+      (filters.search || '').trim(),
+      filters.searchAllSongs ? '1' : '0',
+      filters.ignoreChordsWhenSearching ? '1' : '0',
+      filters.prefixOnly ? '1' : '0',
+      filters.exactKeyOnly ? '1' : '0'
+    ].join('|');
+  }
+
   function matchSongs(userChordObjs, filters, keyContext) {
     filters = filters || {};
     var preferFlats = keyContext ? keyContext.preferFlats : false;
+    var cacheKey = buildMatchCacheKey(userChordObjs, filters, preferFlats);
+    if (cacheKey === lastMatchCacheKey && lastMatchCacheVal) {
+      return lastMatchCacheVal;
+    }
     var genreFilter = filters.genre && filters.genre !== 'ALL' ? filters.genre : null;
     var eraFilter = filters.era || 'ALL';
     var sortBy = filters.sortBy || 'popular';
@@ -9850,7 +9879,8 @@
       }).sort(function (x, y) { return y.count - x.count; }).slice(0, 6);
 
       var poolDecStats = computeDecadeStats(allItems);
-      return {
+      lastMatchCacheKey = cacheKey;
+      lastMatchCacheVal = {
         totalLibraryCount: SONG_DB.length,
         poolCount: filteredPool.length,
         matches: allItems,
@@ -9861,6 +9891,7 @@
         originalityInfo: computeOriginalityInfo(allItems.length, ignoreChords ? 0 : userPcs.length),
         nextChordSuggestions: starterList
       };
+      return lastMatchCacheVal;
     }
 
     var matches = [];
@@ -9958,7 +9989,8 @@
     }
 
     var decStats = computeDecadeStats(matches);
-    return {
+    lastMatchCacheKey = cacheKey;
+    lastMatchCacheVal = {
       totalLibraryCount: SONG_DB.length,
       poolCount: filteredPool.length,
       matches: matches,
@@ -9969,6 +10001,7 @@
       originalityInfo: computeOriginalityInfo(matches.length, userPcs.length),
       nextChordSuggestions: nextSuggestions
     };
+    return lastMatchCacheVal;
   }
 
   function getGenres() {

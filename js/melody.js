@@ -1161,12 +1161,144 @@
       shortcutByOffset[PIANO_KEY_BINDINGS[b].offset] = PIANO_KEY_BINDINGS[b].label;
     }
 
+    var pianoLayoutSig = totalKeys + ':' + baseMidi + ':' + (state.compactOctave ? '1' : '0') + ':' + (keyInfo.preferFlats ? '1' : '0');
+    var prevWrap = container.querySelector('.piano-keys-stage');
+    if (prevWrap && prevWrap.getAttribute('data-layout-sig') === pianoLayoutSig) {
+      prevWrap._onNoteTrigger = onNoteTrigger;
+      var existKeys = prevWrap.querySelectorAll('.piano-key');
+      for (var ek = 0; ek < existKeys.length; ek++) {
+        var ekEl = existKeys[ek];
+        var em = Number(ekEl.getAttribute('data-midi'));
+        var epc = Theory.mod12(em);
+        var eOff = em - baseMidi;
+        var isBlk = ekEl.classList.contains('is-black');
+        var keepPressed = ekEl.classList.contains('is-touch-pressed') ? ' is-touch-pressed' : '';
+        ekEl.className = 'piano-key ' + (isBlk ? 'is-black' : 'is-white') +
+          (chordPcs.indexOf(epc) !== -1 ? ' is-chord-tone' : '') +
+          (scalePcs.indexOf(epc) !== -1 ? ' is-scale-tone' : '') +
+          (!isBlk && epc === keyInfo.tonicPc ? ' is-tonic' : '') +
+          (activeMelodyMidis.indexOf(em) !== -1 ? ' is-active' : '') +
+          (liveMicMidi === em ? ' is-mic-pitch' : '') + keepPressed;
+        var fullNameE = Theory.getNoteName(epc, keyInfo.preferFlats) + (Math.floor(em / 12) - 1);
+        ekEl.setAttribute('aria-label', 'Play ' + fullNameE +
+          (chordPcs.indexOf(epc) !== -1 ? ' (Chord tone)' : (scalePcs.indexOf(epc) !== -1 ? ' (In key)' : '')) +
+          (shortcutByOffset[eOff] ? (', keyboard shortcut ' + shortcutByOffset[eOff]) : ''));
+        if (Theory.getNoteTheoryTooltip) {
+          var eHint = (shortcutByOffset[eOff] ? ('Key "' + shortcutByOffset[eOff] + '" on your keyboard • ') : '') + 'Click or press Space/Enter to play' + (chordPcs.indexOf(epc) !== -1 ? ' (gold chord tone).' : '.');
+          setTipAttrs(ekEl, Theory.getNoteTheoryTooltip(em, keyInfo, activeChord, eHint));
+        }
+      }
+      return;
+    }
+
     var hadPianoFocus = container.contains(document.activeElement);
     container.innerHTML = '';
     var whiteWrap = document.createElement('div');
     whiteWrap.className = 'piano-keys-stage' + (state.compactOctave ? ' is-compact' : '');
+    whiteWrap.setAttribute('data-layout-sig', pianoLayoutSig);
+    whiteWrap._onNoteTrigger = onNoteTrigger;
     var pianoEndMidi = baseMidi + totalKeys - 1;
     var activeFocusMidi = (pianoFocusMidi !== null) ? Math.max(baseMidi, Math.min(pianoEndMidi, pianoFocusMidi)) : null;
+
+    var pianoGliding = false;
+    var lastGlideMidi = null;
+    var lastPianoTouchPt = { t: 0, x: -999, y: -999 };
+    function isSyntheticPianoTouchGhost(ev) {
+      return (Date.now() - lastPianoTouchPt.t < 450) &&
+        Math.abs(ev.clientX - lastPianoTouchPt.x) < 14 &&
+        Math.abs(ev.clientY - lastPianoTouchPt.y) < 14;
+    }
+    function clearActivePianoStageKeys() {
+      var act = whiteWrap.querySelectorAll('.piano-key.is-touch-pressed');
+      for (var ak = 0; ak < act.length; ak++) act[ak].classList.remove('is-touch-pressed');
+    }
+    function triggerPianoKeyAtPoint(x, y, fallbackTarget) {
+      var el = document.elementFromPoint(x, y);
+      var keyEl = el && el.closest ? el.closest('.piano-key') : null;
+      if (!keyEl && fallbackTarget && fallbackTarget.closest) {
+        keyEl = fallbackTarget.closest('.piano-key');
+      }
+      if (!keyEl || !whiteWrap.contains(keyEl)) return;
+      var mVal = Number(keyEl.getAttribute('data-midi'));
+      if (!Number.isFinite(mVal) || mVal === lastGlideMidi) return;
+      lastGlideMidi = mVal;
+      pianoFocusMidi = mVal;
+      keyEl._lastDirectTriggerAt = Date.now();
+      clearActivePianoStageKeys();
+      keyEl.classList.add('is-touch-pressed');
+      if (whiteWrap._onNoteTrigger) whiteWrap._onNoteTrigger(mVal);
+    }
+    whiteWrap.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse') return;
+      if (ev.cancelable) ev.preventDefault();
+      lastPianoTouchPt = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+      pianoGliding = true;
+      lastGlideMidi = null;
+      if (whiteWrap.setPointerCapture) {
+        try { whiteWrap.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      triggerPianoKeyAtPoint(ev.clientX, ev.clientY, ev.target);
+    });
+    whiteWrap.addEventListener('pointermove', function (ev) {
+      if (!pianoGliding || ev.pointerType === 'mouse') return;
+      triggerPianoKeyAtPoint(ev.clientX, ev.clientY);
+    });
+    var endPianoGlide = function (ev) {
+      if (!pianoGliding) return;
+      pianoGliding = false;
+      lastGlideMidi = null;
+      clearActivePianoStageKeys();
+      if (ev && ev.pointerType !== 'mouse') {
+        lastPianoTouchPt = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+      }
+      if (ev && whiteWrap.releasePointerCapture) {
+        try { whiteWrap.releasePointerCapture(ev.pointerId); } catch (e) {}
+      }
+    };
+    whiteWrap.addEventListener('pointerup', endPianoGlide);
+    whiteWrap.addEventListener('pointercancel', endPianoGlide);
+    whiteWrap.addEventListener('lostpointercapture', endPianoGlide);
+
+    function bindKeyInteraction(mVal, btnEl) {
+      btnEl.addEventListener('pointerdown', function (ev) {
+        if (ev.pointerType !== 'mouse') return;
+        if (isSyntheticPianoTouchGhost(ev)) return;
+        if (ev.button && ev.button !== 0) return;
+        ev.preventDefault();
+        pianoFocusMidi = mVal;
+        btnEl._lastDirectTriggerAt = Date.now();
+        btnEl.focus({ preventScroll: true });
+        btnEl.classList.add('is-touch-pressed');
+        setTimeout(function () { btnEl.classList.remove('is-touch-pressed'); }, 220);
+        if (whiteWrap._onNoteTrigger) whiteWrap._onNoteTrigger(mVal);
+      });
+      btnEl.addEventListener('click', function (ev) {
+        if (btnEl._lastDirectTriggerAt && (Date.now() - btnEl._lastDirectTriggerAt < 450)) return;
+        if (isSyntheticPianoTouchGhost(ev)) return;
+        pianoFocusMidi = mVal;
+        btnEl.classList.add('is-touch-pressed');
+        setTimeout(function () { btnEl.classList.remove('is-touch-pressed'); }, 220);
+        if (whiteWrap._onNoteTrigger) whiteWrap._onNoteTrigger(mVal);
+      });
+      btnEl.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pianoFocusMidi = mVal;
+          btnEl._lastDirectTriggerAt = Date.now();
+          btnEl.classList.add('is-touch-pressed');
+          setTimeout(function () { btnEl.classList.remove('is-touch-pressed'); }, 220);
+          if (whiteWrap._onNoteTrigger) whiteWrap._onNoteTrigger(mVal);
+        } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          var nxtK = whiteWrap.querySelector('.piano-key[data-midi="' + (mVal + (ev.key === 'ArrowRight' ? 1 : -1)) + '"]');
+          if (nxtK) {
+            pianoFocusMidi = Number(nxtK.getAttribute('data-midi'));
+            nxtK.focus();
+          }
+        }
+      });
+    }
 
     var whiteIdx = 0;
     for (var offset = 0; offset < totalKeys; offset++) {
@@ -1207,54 +1339,7 @@
         }
 
         (function (mVal, btnEl) {
-          var keyTouch = null;
-          btnEl.addEventListener('pointerdown', function (ev) {
-            pianoFocusMidi = mVal;
-            if (ev.pointerType !== 'mouse') {
-              keyTouch = { x: ev.clientX, y: ev.clientY, moved: false };
-              return;
-            }
-            ev.preventDefault();
-            btnEl.focus({ preventScroll: true });
-            btnEl.classList.add('is-active');
-            setTimeout(function () { btnEl.classList.remove('is-active'); }, 220);
-            onNoteTrigger(mVal);
-          });
-          btnEl.addEventListener('pointermove', function (ev) {
-            if (!keyTouch) return;
-            if (Math.abs(ev.clientX - keyTouch.x) > 16 || Math.abs(ev.clientY - keyTouch.y) > 16) {
-              keyTouch.moved = true;
-            }
-          });
-          btnEl.addEventListener('pointerup', function () {
-            if (!keyTouch) return;
-            var hit = !keyTouch.moved;
-            keyTouch = null;
-            if (hit) {
-              pianoFocusMidi = mVal;
-              btnEl.classList.add('is-active');
-              setTimeout(function () { btnEl.classList.remove('is-active'); }, 220);
-              onNoteTrigger(mVal);
-            }
-          });
-          btnEl.addEventListener('pointercancel', function () { keyTouch = null; });
-          btnEl.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Enter' || ev.key === ' ') {
-              ev.preventDefault();
-              ev.stopPropagation();
-              pianoFocusMidi = mVal;
-              btnEl.classList.add('is-active');
-              setTimeout(function () { btnEl.classList.remove('is-active'); }, 220);
-              onNoteTrigger(mVal);
-            } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-              ev.preventDefault();
-              var nxtK = whiteWrap.querySelector('.piano-key[data-midi="' + (mVal + (ev.key === 'ArrowRight' ? 1 : -1)) + '"]');
-              if (nxtK) {
-                pianoFocusMidi = Number(nxtK.getAttribute('data-midi'));
-                nxtK.focus();
-              }
-            }
-          });
+          bindKeyInteraction(mVal, btnEl);
         })(midi, wBtn);
 
         whiteWrap.appendChild(wBtn);
@@ -1307,54 +1392,7 @@
         }
 
         (function (mVal, btnEl) {
-          var bTouch = null;
-          btnEl.addEventListener('pointerdown', function (ev) {
-            pianoFocusMidi = mVal;
-            if (ev.pointerType !== 'mouse') {
-              bTouch = { x: ev.clientX, y: ev.clientY, moved: false };
-              return;
-            }
-            ev.preventDefault();
-            btnEl.focus({ preventScroll: true });
-            btnEl.classList.add('is-active');
-            setTimeout(function () { btnEl.classList.remove('is-active'); }, 220);
-            onNoteTrigger(mVal);
-          });
-          btnEl.addEventListener('pointermove', function (ev) {
-            if (!bTouch) return;
-            if (Math.abs(ev.clientX - bTouch.x) > 16 || Math.abs(ev.clientY - bTouch.y) > 16) {
-              bTouch.moved = true;
-            }
-          });
-          btnEl.addEventListener('pointerup', function () {
-            if (!bTouch) return;
-            var hit = !bTouch.moved;
-            bTouch = null;
-            if (hit) {
-              pianoFocusMidi = mVal;
-              btnEl.classList.add('is-active');
-              setTimeout(function () { btnEl.classList.remove('is-active'); }, 220);
-              onNoteTrigger(mVal);
-            }
-          });
-          btnEl.addEventListener('pointercancel', function () { bTouch = null; });
-          btnEl.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Enter' || ev.key === ' ') {
-              ev.preventDefault();
-              ev.stopPropagation();
-              pianoFocusMidi = mVal;
-              btnEl.classList.add('is-active');
-              setTimeout(function () { btnEl.classList.remove('is-active'); }, 220);
-              onNoteTrigger(mVal);
-            } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-              ev.preventDefault();
-              var nxtK = whiteWrap.querySelector('.piano-key[data-midi="' + (mVal + (ev.key === 'ArrowRight' ? 1 : -1)) + '"]');
-              if (nxtK) {
-                pianoFocusMidi = Number(nxtK.getAttribute('data-midi'));
-                nxtK.focus();
-              }
-            }
-          });
+          bindKeyInteraction(mVal, btnEl);
         })(m, bBtn);
 
         whiteWrap.appendChild(bBtn);

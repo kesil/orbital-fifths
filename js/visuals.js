@@ -55,29 +55,53 @@
         cachedSpecGrad = null;
       }
     }
-    updateSize();
+    var throttledTimer = null;
+    var silentFrames = 0;
+    function wakeDraw() {
+      silentFrames = 0;
+      if (throttledTimer) { clearTimeout(throttledTimer); throttledTimer = null; }
+      if (!animId && canvas.offsetWidth > 0 && canvas.offsetHeight > 0 && (!document || !document.hidden)) {
+        animId = global.requestAnimationFrame(draw);
+      }
+    }
     var ro = null;
+    function onResizeOrShow() {
+      updateSize();
+      wakeDraw();
+    }
     if (typeof global.ResizeObserver === 'function') {
-      ro = new global.ResizeObserver(updateSize);
+      ro = new global.ResizeObserver(onResizeOrShow);
       ro.observe(canvas);
     } else if (global.addEventListener) {
-      global.addEventListener('resize', updateSize);
+      global.addEventListener('resize', onResizeOrShow);
     }
 
     var motionQuery = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
     var prefersReducedMotion = Boolean(motionQuery && motionQuery.matches);
-    var throttledTimer = null;
     function onMotionPrefChange(ev) {
       prefersReducedMotion = Boolean(ev && ev.matches);
-      if (!animId && !prefersReducedMotion) {
-        animId = global.requestAnimationFrame(draw);
-      }
+      wakeDraw();
     }
     if (motionQuery && motionQuery.addEventListener) {
       motionQuery.addEventListener('change', onMotionPrefChange);
     }
+    if (Audio && Audio.onAudioStateChange) {
+      Audio.onAudioStateChange(wakeDraw);
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) wakeDraw();
+      });
+    }
 
     function draw() {
+      animId = null;
+      var docHidden = typeof document !== 'undefined' && document.hidden;
+      var isVisible = !docHidden && canvas.offsetWidth > 0 && canvas.offsetHeight > 0;
+      if (!isVisible) {
+        return;
+      }
+
       if (!cachedW || !cachedH) updateSize();
       var w = canvas.width;
       var h = canvas.height;
@@ -86,6 +110,15 @@
       ctx2d.clearRect(0, 0, w, h);
 
       var data = Audio.getAnalyserData ? Audio.getAnalyserData() : null;
+      var isPlayingNow = Boolean(Audio && Audio.isPlaying && Audio.isPlaying());
+      var hasEnergy = isPlayingNow;
+      if (!hasEnergy && data && data.freqData) {
+        for (var ef = 1; ef < 48; ef += 3) {
+          if (data.freqData[ef] > 6) { hasEnergy = true; break; }
+        }
+      }
+      if (hasEnergy) silentFrames = 0;
+      else silentFrames++;
 
       if (mode === 'chroma') {
         var chroma = Audio.getChromaEnergy ? Audio.getChromaEnergy() : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -211,23 +244,20 @@
         }
       }
 
-      if (!prefersReducedMotion) {
+      if (!prefersReducedMotion && (isPlayingNow || silentFrames < 20)) {
         animId = global.requestAnimationFrame(draw);
-      } else {
-        animId = null;
-        if (Audio && Audio.isPlaying && Audio.isPlaying()) {
-          if (throttledTimer) clearTimeout(throttledTimer);
-          throttledTimer = setTimeout(function () {
-            animId = global.requestAnimationFrame(draw);
-          }, 260);
-        }
+      } else if (prefersReducedMotion && isPlayingNow) {
+        if (throttledTimer) clearTimeout(throttledTimer);
+        throttledTimer = setTimeout(function () {
+          throttledTimer = null;
+          wakeDraw();
+        }, 260);
       }
     }
 
-    if (prefersReducedMotion && Audio && global.addEventListener) {
-      global.addEventListener('click', function () {
-        if (!animId) animId = global.requestAnimationFrame(draw);
-      });
+    if (global.addEventListener) {
+      global.addEventListener('pointerdown', wakeDraw, { passive: true });
+      global.addEventListener('keydown', wakeDraw, { passive: true });
     }
     animId = global.requestAnimationFrame(draw);
     return function stop() {
@@ -237,7 +267,7 @@
         motionQuery.removeEventListener('change', onMotionPrefChange);
       }
       if (ro && ro.disconnect) ro.disconnect();
-      else if (global.removeEventListener) global.removeEventListener('resize', updateSize);
+      else if (global.removeEventListener) global.removeEventListener('resize', onResizeOrShow);
     };
   }
 

@@ -793,8 +793,8 @@ button.bpm-readout:hover {
     animation: cofPlayingPulse 0.9s ease-in-out infinite alternate;
   }
   @keyframes cofPlayingPulse {
-    from { filter: brightness(1.05) drop-shadow(0 0 6px rgba(245, 184, 65, 0.45)); }
-    to { filter: brightness(1.24) drop-shadow(0 0 14px rgba(245, 184, 65, 0.85)); }
+    from { opacity: 0.90; stroke-width: 3px; }
+    to { opacity: 1; stroke-width: 4.4px; }
   }
 }
 
@@ -1920,6 +1920,9 @@ button.bpm-readout:hover {
   height: 104px;
   user-select: none;
 }
+.piano-keys-stage.is-compact {
+  touch-action: none;
+}
 .piano-keys-stage:not(.is-compact) {
   min-width: 520px;
 }
@@ -1948,7 +1951,8 @@ button.bpm-readout:hover {
 .piano-key.is-white.is-tonic {
   box-shadow: inset 0 -5px 0 #d97706;
 }
-.piano-key.is-white.is-active {
+.piano-key.is-white.is-active,
+.piano-key.is-white.is-touch-pressed {
   background: #f5b841 !important;
   color: #0b0e14;
 }
@@ -1975,7 +1979,8 @@ button.bpm-readout:hover {
 .piano-key.is-black.is-scale-tone:not(.is-chord-tone) {
   border-bottom: 2px solid var(--cyan);
 }
-.piano-key.is-black.is-active {
+.piano-key.is-black.is-active,
+.piano-key.is-black.is-touch-pressed {
   background: var(--gold) !important;
   color: #0b0e14;
 }

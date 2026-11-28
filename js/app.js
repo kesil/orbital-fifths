@@ -235,6 +235,12 @@
   var stateRevision = 0;
   var cachedArrPlanRev = -1;
   var cachedArrPlanObj = null;
+  var cachedLoopPlanRev = -1;
+  var cachedLoopPlanSec = '';
+  var cachedLoopPlanObj = null;
+  var studioPanelsDirty = false;
+  var zenStageDirty = false;
+  var saveStateTimer = null;
   var isPointerActiveInVoicings = false;
   var toastRafId = null;
 
@@ -523,13 +529,24 @@
     renderAll();
   }
 
-  function saveState() {
-    stateRevision++;
+  function flushSaveState(forceWrite) {
+    var hadPending = Boolean(saveStateTimer);
+    if (saveStateTimer) {
+      clearTimeout(saveStateTimer);
+      saveStateTimer = null;
+    }
+    if (!hadPending && !forceWrite) return;
     try {
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       // Ignore storage quota errors
     }
+  }
+
+  function saveState() {
+    stateRevision++;
+    if (saveStateTimer) clearTimeout(saveStateTimer);
+    saveStateTimer = setTimeout(flushSaveState, 90);
   }
 
   function showToast(msg) {
@@ -5198,18 +5215,25 @@
       });
     }
 
-    renderSectionTabs();
-    renderSectionFlowBar();
-    renderProgressionStrip();
-    renderHitCoachBar();
-    renderIntelTabs();
-    renderSongsPanel(matchRes, smartNext);
-    renderSongBuilderPanel();
-    renderVoicingsPanel();
-    renderLyricsAndArrangementPanel();
-    renderMelodyStudio();
-    renderBeatStudioPanel();
-    renderZenStage();
+    if (mobileView === 'zen') {
+      studioPanelsDirty = true;
+      zenStageDirty = false;
+      renderZenStage(matchRes, smartNext, chordObjs, analysis);
+    } else {
+      zenStageDirty = true;
+      studioPanelsDirty = false;
+      renderSectionTabs();
+      renderProgressionStrip();
+      renderSectionFlowBar();
+      renderHitCoachBar();
+      renderIntelTabs();
+      renderSongsPanel(matchRes, smartNext);
+      renderSongBuilderPanel();
+      renderVoicingsPanel();
+      renderLyricsAndArrangementPanel();
+      renderMelodyStudio();
+      renderBeatStudioPanel();
+    }
   }
 
   function updateArrangementPlayhead() {
@@ -5537,53 +5561,71 @@
     }
 
     activePlaybackMode = 'loop';
-    activeLoopSectionName = state.activeSection;
-    Audio.playLoop(
-      function () {
-        var curSec = getActiveSectionData();
-        var chords = getActiveChordObjects();
-        var voicings = computeSectionVoicings(chords).map(function (v) { return v.all; });
-        var curNotes = curSec.melodyNotes || [];
-        var curBeats = getChordBeatsForSection(curSec);
-        var useHarmony = curSec.harmonyBoost === 'on' ? true : (curSec.harmonyBoost === 'off' ? false : state.harmonyVoice);
-        var effGrv = curSec.groove || state.groove;
-        var effPat = (curSec.useCustomBeat && curSec.beatPattern)
-          ? curSec.beatPattern
-          : (effGrv === 'custom' ? state.beatPattern : '');
-        var slotStyles = chords.map(function () {
-          return {
-            instrument: curSec.instrument || state.instrument,
-            playStyle: curSec.playStyle || state.playStyle,
-            bassFeel: curSec.bassFeel || state.bassFeel,
-            groove: effGrv,
-            drumKit: curSec.drumKit || state.drumKit || 'studio',
-            swing: typeof curSec.swing === 'number' ? curSec.swing : (typeof state.swing === 'number' ? state.swing : 0),
-            fillFrequency: state.fillFrequency || 'transitions',
-            beatPattern: effPat,
-            pedalMidi: 36 + Theory.mod12(state.tonicPc),
-            fillAtEnd: false
-          };
-        });
-        var hList = useHarmony ? buildHarmonyNotesList(curNotes, chords, curBeats, true) : [];
+    var pinnedLoopSectionName = state.activeSection;
+    activeLoopSectionName = pinnedLoopSectionName;
+    cachedLoopPlanRev = -1;
+    function getLiveSectionLoopPlan() {
+      var loopSecName = activeLoopSectionName || pinnedLoopSectionName || state.activeSection;
+      if (cachedLoopPlanObj && cachedLoopPlanRev === stateRevision && cachedLoopPlanSec === loopSecName) {
+        return cachedLoopPlanObj;
+      }
+      var curSec = state.sections[loopSecName] || getActiveSectionData();
+      ensureSectionBeats(curSec);
+      var chords = (curSec.chords || []).map(function (sym) { return Theory.parseChord(sym); }).filter(Boolean);
+      var voicings = computeSectionVoicings(chords).map(function (v) { return v.all; });
+      var curNotes = curSec.melodyNotes || [];
+      var curBeats = getChordBeatsForSection(curSec);
+      var useHarmony = curSec.harmonyBoost === 'on' ? true : (curSec.harmonyBoost === 'off' ? false : state.harmonyVoice);
+      var effGrv = curSec.groove || state.groove;
+      var effPat = (curSec.useCustomBeat && curSec.beatPattern)
+        ? curSec.beatPattern
+        : (effGrv === 'custom' ? state.beatPattern : '');
+      var slotStyles = chords.map(function () {
         return {
-          chords: voicings,
-          chordBeats: curBeats,
-          melodyNotes: curNotes,
-          harmonyNotes: hList,
-          slotStyles: slotStyles
+          instrument: curSec.instrument || state.instrument,
+          playStyle: curSec.playStyle || state.playStyle,
+          bassFeel: curSec.bassFeel || state.bassFeel,
+          groove: effGrv,
+          drumKit: curSec.drumKit || state.drumKit || 'studio',
+          swing: typeof curSec.swing === 'number' ? curSec.swing : (typeof state.swing === 'number' ? state.swing : 0),
+          fillFrequency: state.fillFrequency || 'transitions',
+          beatPattern: effPat,
+          pedalMidi: 36 + Theory.mod12(state.tonicPc),
+          fillAtEnd: false
         };
-      },
+      });
+      var hList = useHarmony ? buildHarmonyNotesList(curNotes, chords, curBeats, true) : [];
+      cachedLoopPlanObj = {
+        chords: voicings,
+        chordBeats: curBeats,
+        melodyNotes: curNotes,
+        harmonyNotes: hList,
+        slotStyles: slotStyles
+      };
+      cachedLoopPlanRev = stateRevision;
+      cachedLoopPlanSec = loopSecName;
+      return cachedLoopPlanObj;
+    }
+
+    Audio.playLoop(
+      getLiveSectionLoopPlan,
       function (globalStep, chordIdx, offsetInChord, melStep) {
-        updateBeatPlayhead(globalStep % 16);
-        if (globalStep % 2 === 0 || typeof melStep === 'number') {
+        var isViewingLoopedSection = !activeLoopSectionName || state.activeSection === activeLoopSectionName;
+        if (mobileView !== 'zen') {
+          updateBeatPlayhead(globalStep % 16);
+        }
+        if ((globalStep % 2 === 0 || typeof melStep === 'number') && isViewingLoopedSection) {
           activeMelodyStep = typeof melStep === 'number'
             ? melStep
             : (chordIdx * 8 + Math.floor(offsetInChord / 2));
           var activeMelList = getActiveSectionData().melodyNotes;
-          Melody.updatePlayhead(dom.melodyRoll, dom.playablePiano, activeMelodyStep, activeMelList);
-          updateZenPlayhead(activeMelodyStep, activeMelList);
+          if (mobileView === 'zen') {
+            updateZenPlayhead(activeMelodyStep, activeMelList);
+          } else {
+            Melody.updatePlayhead(dom.melodyRoll, dom.playablePiano, activeMelodyStep, activeMelList);
+          }
         }
-        if (offsetInChord === 0) {
+        if (offsetInChord === 0 && isViewingLoopedSection) {
           playingChordIdx = chordIdx;
           var chordObjs = getActiveChordObjects();
           if (chordObjs[chordIdx]) {
@@ -5592,31 +5634,41 @@
           var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
           var mRes = Songs.matchSongs(chordObjs, state.filters, analysis);
           var smartNext = Theory.getSmartNextChords(chordObjs, mRes.nextChordSuggestions, analysis.tonicPc, analysis.modeKey);
-          if (wheelController) {
-            wheelController.update({
-              wheelAnalysis: analysis,
-              progressionChords: chordObjs,
-              activeChordObj: selectedChordObj,
-              playingChordIdx: playingChordIdx,
-              nextSuggestions: smartNext,
-              extMode: state.extMode
-            });
+          if (mobileView === 'zen') {
+            if (zenWheelController) {
+              zenWheelController.update({
+                wheelAnalysis: analysis,
+                progressionChords: chordObjs,
+                activeChordObj: selectedChordObj,
+                playingChordIdx: playingChordIdx,
+                nextSuggestions: smartNext,
+                extMode: state.extMode,
+                zoomToKey: state.zenWheelZoomed !== false
+              });
+            }
+            if (dom.zenProgStrip) {
+              var zPills = dom.zenProgStrip.querySelectorAll('.zen-prog-pill');
+              for (var zp = 0; zp < zPills.length; zp++) {
+                zPills[zp].classList.toggle('is-playing', zp === playingChordIdx);
+              }
+            }
+            renderZenPiano(analysis, chordObjs);
+          } else {
+            if (wheelController) {
+              wheelController.update({
+                wheelAnalysis: analysis,
+                progressionChords: chordObjs,
+                activeChordObj: selectedChordObj,
+                playingChordIdx: playingChordIdx,
+                nextSuggestions: smartNext,
+                extMode: state.extMode
+              });
+            }
+            updateProgressionPlayhead(playingChordIdx);
+            var voicingsVisible = state.activeIntelTab === 'voicings' && (!global.innerWidth || global.innerWidth > 860 || mobileView === 'tools');
+            if (voicingsVisible && !isPointerActiveInVoicings) renderVoicingsPanel();
+            if (state.activeIntelTab === 'lyrics') renderLyricsAndArrangementPanel();
           }
-          if (zenWheelController) {
-            zenWheelController.update({
-              wheelAnalysis: analysis,
-              progressionChords: chordObjs,
-              activeChordObj: selectedChordObj,
-              playingChordIdx: playingChordIdx,
-              nextSuggestions: smartNext,
-              extMode: state.extMode,
-              zoomToKey: state.zenWheelZoomed !== false
-            });
-          }
-          updateProgressionPlayhead(playingChordIdx);
-          if (mobileView === 'zen') renderZenPiano(analysis, chordObjs);
-          if (!isPointerActiveInVoicings) renderVoicingsPanel();
-          if (state.activeIntelTab === 'lyrics') renderLyricsAndArrangementPanel();
         }
       },
       function () {
@@ -5748,6 +5800,23 @@
     showToast(state.zenWheelZoomed ? '🔍 Zoomed in on ' + Theory.getNoteName(state.tonicPc, Theory.shouldPreferFlats(state.tonicPc, state.modeKey)) : '🔍 Showing full Circle of Fifths');
   }
 
+  function previewZenWedgeAudio(ring, index) {
+    if (Audio && Audio.ensureContext) Audio.ensureContext();
+    var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
+    var wedge = null;
+    for (var i = 0; i < analysis.wedges.length; i++) {
+      if (analysis.wedges[i].ring === ring && analysis.wedges[i].index === index) {
+        wedge = analysis.wedges[i];
+        break;
+      }
+    }
+    if (!wedge) return;
+    var chordObj = Theory.applyExtension(wedge.rootPc, wedge.baseQuality, state.extMode, analysis);
+    if (!chordObj) return;
+    selectedChordObj = chordObj;
+    playChordObject(chordObj);
+  }
+
   function handleZenWedgeActivate(ring, index, opts) {
     opts = opts || {};
     if (Audio && Audio.ensureContext) Audio.ensureContext();
@@ -5765,7 +5834,9 @@
     if (!chordObj) return;
 
     selectedChordObj = chordObj;
-    playChordObject(chordObj);
+    if (!opts.skipAudio) {
+      playChordObject(chordObj);
+    }
 
     if (!opts.auditionOnly && state.buildMode !== 'audition') {
       var curSec = getActiveSectionData();
@@ -5787,7 +5858,7 @@
         showToast('Auditioned ' + chordObj.symbol + (state.buildMode === 'audition' ? ' (switch to + Build to add)' : ''));
       }
       renderZenStage();
-      renderVoicingsPanel();
+      studioPanelsDirty = true;
     }
   }
 
@@ -5990,6 +6061,40 @@
       return { cls: cls, degText: degText, roleDesc: roleDesc };
     }
 
+    var layoutSig = totalKeys + ':' + baseMidi + ':' + (preferFlats ? '1' : '0');
+    var existingKeys = dom.zenPiano.getAttribute('data-layout-sig') === layoutSig
+      ? dom.zenPiano.querySelectorAll('.zen-piano-key')
+      : null;
+
+    if (existingKeys && existingKeys.length === totalKeys) {
+      for (var ek = 0; ek < existingKeys.length; ek++) {
+        var kEl = existingKeys[ek];
+        var km = Number(kEl.getAttribute('data-midi'));
+        var kpc = Theory.mod12(km);
+        var kInfo = classifyPitch(kpc);
+        var isBlk = kEl.classList.contains('is-black');
+        var keepActive = kEl.classList.contains('is-active') ? ' is-active' : '';
+        kEl.className = 'zen-piano-key ' + (isBlk ? 'is-black' : 'is-white') + kInfo.cls + (activeMidis.indexOf(km) !== -1 ? ' is-playing' : '') + keepActive;
+        var kOct = Math.floor(km / 12) - 1;
+        var kFull = Theory.getNoteName(kpc, preferFlats) + kOct;
+        kEl.setAttribute('aria-label', 'Play ' + kFull + ' (' + kInfo.roleDesc + ')');
+        var degEl = kEl.querySelector('.zen-kb-deg');
+        if (kInfo.degText) {
+          if (!degEl) {
+            degEl = document.createElement('span');
+            degEl.className = 'zen-kb-deg';
+            degEl.setAttribute('aria-hidden', 'true');
+            kEl.insertBefore(degEl, kEl.firstChild);
+          }
+          if (degEl.textContent !== kInfo.degText) degEl.textContent = kInfo.degText;
+        } else if (degEl) {
+          degEl.remove();
+        }
+      }
+      return;
+    }
+
+    dom.zenPiano.setAttribute('data-layout-sig', layoutSig);
     dom.zenPiano.innerHTML = '';
     var whiteCount = 0;
     for (var o = 0; o < totalKeys; o++) {
@@ -6084,10 +6189,10 @@
     }
   }
 
-  function renderZenStage() {
+  function renderZenStage(preMatchRes, preSmartNext, preChordObjs, preAnalysis) {
     if (!dom.zenStage) return;
-    var chordObjs = getActiveChordObjects();
-    var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
+    var chordObjs = preChordObjs || getActiveChordObjects();
+    var analysis = preAnalysis || Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
 
     if (dom.zenKeySelect && dom.zenKeySelect.options.length > 0) {
       dom.zenKeySelect.value = String(state.tonicPc);
@@ -6173,8 +6278,8 @@
     }
 
     if (zenWheelController) {
-      var zMatch = Songs.matchSongs(chordObjs, state.filters, analysis);
-      var zNext = Theory.getSmartNextChords(chordObjs, zMatch.nextChordSuggestions, analysis.tonicPc, analysis.modeKey);
+      var zMatch = preMatchRes || Songs.matchSongs(chordObjs, state.filters, analysis);
+      var zNext = preSmartNext || Theory.getSmartNextChords(chordObjs, zMatch.nextChordSuggestions, analysis.tonicPc, analysis.modeKey);
       zenWheelController.update({
         wheelAnalysis: analysis,
         progressionChords: chordObjs,
@@ -6288,7 +6393,13 @@
       global.scrollTo(0, 0);
     }
     if (mobileView === 'zen') {
-      renderZenStage();
+      if (zenStageDirty || prevView !== 'zen') {
+        zenStageDirty = false;
+        renderZenStage();
+      }
+    } else if (prevView === 'zen' && studioPanelsDirty) {
+      studioPanelsDirty = false;
+      renderAll();
     }
   }
 
@@ -8454,6 +8565,8 @@
         saveState();
         syncHeaderControls();
         renderSectionFlowBar();
+        zenStageDirty = true;
+        if (mobileView === 'zen') renderZenStage();
         if (selectedChordObj) playChordObject(selectedChordObj);
       });
     }
@@ -8465,6 +8578,7 @@
         saveState();
         syncHeaderControls();
         renderSectionFlowBar();
+        zenStageDirty = true;
       });
     }
     if (dom.tempoDrumKitSelect) {
@@ -8472,6 +8586,7 @@
         state.drumKit = dom.tempoDrumKitSelect.value;
         saveState();
         syncHeaderControls();
+        zenStageDirty = true;
       });
     }
     if (dom.tempoLeadTimbreSelect) {
@@ -8479,6 +8594,7 @@
         state.leadTimbre = dom.tempoLeadTimbreSelect.value;
         saveState();
         syncHeaderControls();
+        zenStageDirty = true;
       });
     }
     if (dom.tempoSwingSlider) {
@@ -8486,6 +8602,7 @@
         state.swing = Math.max(0, Math.min(65, Number(dom.tempoSwingSlider.value) || 0));
         saveState();
         syncHeaderControls();
+        zenStageDirty = true;
       });
     }
     if (dom.tempoReverbSlider) {
@@ -8493,6 +8610,7 @@
         state.reverbMix = Number(dom.tempoReverbSlider.value) / 100;
         saveState();
         syncHeaderControls();
+        zenStageDirty = true;
       });
     }
     [
@@ -8506,6 +8624,7 @@
         state[stem.key] = !state[stem.key];
         saveState();
         syncHeaderControls();
+        zenStageDirty = true;
         showToast(stem.label + (state[stem.key] ? ' muted' : ' unmuted'));
       });
     });
@@ -9343,9 +9462,12 @@
         var rKeys = dom.zenPiano.querySelectorAll('.zen-piano-key.is-active');
         for (var rk = 0; rk < rKeys.length; rk++) rKeys[rk].classList.remove('is-active');
       };
-      var triggerZenKeyAtPoint = function (x, y) {
+      var triggerZenKeyAtPoint = function (x, y, fallbackTarget) {
         var el = document.elementFromPoint(x, y);
         var keyEl = el && el.closest ? el.closest('.zen-piano-key') : null;
+        if (!keyEl && fallbackTarget && fallbackTarget.closest) {
+          keyEl = fallbackTarget.closest('.zen-piano-key');
+        }
         if (!keyEl || !dom.zenPiano.contains(keyEl)) return;
         var midi = Number(keyEl.getAttribute('data-midi'));
         if (!Number.isFinite(midi) || midi === lastGlideMidi) return;
@@ -9371,11 +9493,11 @@
         if (dom.zenPiano.setPointerCapture) {
           try { dom.zenPiano.setPointerCapture(ev.pointerId); } catch (e) {}
         }
-        triggerZenKeyAtPoint(ev.clientX, ev.clientY);
+        triggerZenKeyAtPoint(ev.clientX, ev.clientY, ev.target);
       });
       dom.zenPiano.addEventListener('pointermove', function (ev) {
         if (!zenGliding) return;
-        triggerZenKeyAtPoint(ev.clientX, ev.clientY);
+        triggerZenKeyAtPoint(ev.clientX, ev.clientY, ev.target);
       });
       var endZenPianoGlide = function (ev) {
         if (!zenGliding) return;
@@ -9392,6 +9514,7 @@
       };
       dom.zenPiano.addEventListener('pointerup', endZenPianoGlide);
       dom.zenPiano.addEventListener('pointercancel', endZenPianoGlide);
+      dom.zenPiano.addEventListener('lostpointercapture', endZenPianoGlide);
     }
     if (dom.zenZoomBtn) {
       dom.zenZoomBtn.addEventListener('click', toggleZenWheelZoom);
@@ -9421,6 +9544,7 @@
     if (dom.zenMelodyRecBtn) {
       dom.zenMelodyRecBtn.addEventListener('click', function () {
         state.melodyRec = !state.melodyRec;
+        studioPanelsDirty = true;
         saveState();
         syncHeaderControls();
         renderZenMelodyBar();
@@ -10135,7 +10259,8 @@
     if (dom.zenWheelContainer) {
       zenWheelController = Wheel.createWheel(dom.zenWheelContainer, handleZenWedgeActivate, handleBezelSelect, {
         isZen: true,
-        onHubKeyClick: toggleZenWheelZoom
+        onHubKeyClick: toggleZenWheelZoom,
+        onWedgeTouchPreview: previewZenWedgeAudio
       });
     }
     if (Visuals && Visuals.initStudioVisualizer) {
@@ -10151,6 +10276,11 @@
     }
     setMobileView('wheel');
     renderAll();
+    if (global.addEventListener) {
+      var onUnloadFlush = function () { flushSaveState(false); };
+      global.addEventListener('pagehide', onUnloadFlush);
+      global.addEventListener('beforeunload', onUnloadFlush);
+    }
     updateCloudStatusBadge();
     if (Cloud && Cloud.initCloud) {
       Cloud.initCloud(function (st, counts) {

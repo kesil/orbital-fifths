@@ -9,6 +9,11 @@
   var dryGain = null;
   var wetGain = null;
   var reverbNode = null;
+  var wetSendBass = null;
+  var wetSendChord = null;
+  var wetSendPad = null;
+  var wetSendLead = null;
+  var wetSendClap = null;
   var analyser = null;
   var noiseBuffer = null;
 
@@ -210,14 +215,33 @@
 
   function getGroovePreset(groove) {
     var preset = GROOVE_PRESETS[groove] || GROOVE_PRESETS.pop;
+    if (!preset._grid) preset._grid = decodeBeatPattern(preset.pattern);
     return {
       kit: preset.kit || 'studio',
       swing: preset.swing || 0,
       kickType: preset.kickType || 'kick',
       isMetronome: Boolean(preset.isMetronome),
       silent: Boolean(preset.silent),
-      grid: decodeBeatPattern(preset.pattern)
+      grid: preset._grid.map(function (r) { return r.slice(); })
     };
+  }
+
+  Object.keys(GROOVE_PRESETS).forEach(function (gk) {
+    GROOVE_PRESETS[gk]._grid = decodeBeatPattern(GROOVE_PRESETS[gk].pattern);
+  });
+
+  var cachedCustomPatKey = null;
+  var cachedCustomPatGrid = null;
+  function getCachedBeatGrid(input) {
+    if (typeof input === 'string') {
+      if (input === cachedCustomPatKey && cachedCustomPatGrid) {
+        return cachedCustomPatGrid;
+      }
+      cachedCustomPatKey = input;
+      cachedCustomPatGrid = decodeBeatPattern(input);
+      return cachedCustomPatGrid;
+    }
+    return decodeBeatPattern(input);
   }
 
   function getDefaultSwingForGroove(groove) {
@@ -268,11 +292,13 @@
     if (noiseCache && noiseCache.has(audioCtx)) {
       return noiseCache.get(audioCtx);
     }
-    var length = Math.floor(audioCtx.sampleRate * 1.2);
+    var length = Math.floor(audioCtx.sampleRate * 1.0);
     var buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
     var data = buffer.getChannelData(0);
+    var seed = 0x13579bdf;
     for (var i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      data[i] = (seed / 2147483648) - 1;
     }
     if (noiseCache) noiseCache.set(audioCtx, buffer);
     return buffer;
@@ -374,7 +400,10 @@
     if (!global || !global.addEventListener) return;
     var handleGesture = function () {
       primeSilentHtmlAudio();
-      if (!ctx) return;
+      if (!ctx) {
+        ensureContext();
+        return;
+      }
       setIosAudioSession(micState.active ? 'play-and-record' : 'playback');
       if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
         ctx.resume().then(function () {
@@ -387,7 +416,7 @@
         notifyAudioState();
       }
     };
-    ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (evtName) {
+    ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (evtName) {
       global.addEventListener(evtName, handleGesture, { capture: true, passive: true });
     });
     if (typeof document !== 'undefined' && document.addEventListener) {
@@ -405,19 +434,21 @@
   bindGlobalUnlock();
 
   function createReverbIR(audioCtx, durationSec, decayRate) {
-    durationSec = durationSec || 2.0;
+    durationSec = durationSec || 1.15;
     decayRate = decayRate || 2.6;
     var length = Math.floor(audioCtx.sampleRate * durationSec);
     var impulse = audioCtx.createBuffer(2, length, audioCtx.sampleRate);
+    var useFastEnv = Math.abs(decayRate - 2.6) < 0.01;
+    var invLen = 1 / Math.max(1, length);
+    var seed = 0x2468ace1;
     for (var ch = 0; ch < 2; ch++) {
       var channelData = impulse.getChannelData(ch);
       for (var i = 0; i < length; i++) {
-        var t = i / length;
-        // Velvet-like sparse noise decay for warm studio room
-        var env = Math.pow(1 - t, decayRate);
-        var rand = Math.random() * 2 - 1;
-        // Soft initial pre-delay shape
-        var attack = i < 400 ? i / 400 : 1;
+        var u = 1 - i * invLen;
+        var env = useFastEnv ? (u * u * (0.35 + 0.65 * u)) : Math.pow(u, decayRate);
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        var rand = (seed / 2147483648) - 1;
+        var attack = i < 400 ? i * 0.0025 : 1;
         channelData[i] = rand * env * attack * 0.55;
       }
     }
@@ -427,12 +458,21 @@
   function ensureContext() {
     if (ctx && ctx.state === 'closed') {
       ctx = null;
+      wetSendBass = wetSendChord = wetSendPad = wetSendLead = wetSendClap = null;
+      activeSingleChordVoices.length = 0;
+      activeLoopVoices.length = 0;
+      activeLeadVoices.length = 0;
       silentBufferPrimed = false;
+      if (micState.active) stopMicPitch();
     }
     if (!ctx) {
       var AudioCtx = global.AudioContext || global.webkitAudioContext;
       if (!AudioCtx) return null;
-      ctx = new AudioCtx();
+      try {
+        ctx = new AudioCtx({ latencyHint: 'interactive' });
+      } catch (eCtx) {
+        ctx = new AudioCtx();
+      }
       if (ctx.addEventListener) {
         ctx.addEventListener('statechange', function () {
           if (ctx && ctx.state === 'running') {
@@ -449,7 +489,13 @@
       reverbHp.frequency.value = 190;
       reverbHp.Q.value = 0.707;
       reverbNode = ctx.createConvolver();
-      reverbNode.buffer = createReverbIR(ctx, 2.0, 2.6);
+      reverbNode.buffer = createReverbIR(ctx, 1.15, 2.6);
+
+      wetSendBass = ctx.createGain(); wetSendBass.gain.value = 0.10; wetSendBass.connect(reverbHp);
+      wetSendChord = ctx.createGain(); wetSendChord.gain.value = 0.52; wetSendChord.connect(reverbHp);
+      wetSendPad = ctx.createGain(); wetSendPad.gain.value = 0.65; wetSendPad.connect(reverbHp);
+      wetSendLead = ctx.createGain(); wetSendLead.gain.value = 0.65; wetSendLead.connect(reverbHp);
+      wetSendClap = ctx.createGain(); wetSendClap.gain.value = 0.18; wetSendClap.connect(reverbHp);
 
       compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -13;
@@ -463,7 +509,7 @@
 
       var softClipper = ctx.createWaveShaper();
       softClipper.curve = createSoftClipCurve(ctx);
-      softClipper.oversample = '2x';
+      softClipper.oversample = 'none';
 
       masterGain = ctx.createGain();
       masterGain.gain.value = settings.volume;
@@ -515,6 +561,11 @@
       return {
         dry: dryGain,
         wet: (reverbNode && reverbNode._sendHp) ? reverbNode._sendHp : reverbNode,
+        wetBass: wetSendBass,
+        wetChord: wetSendChord,
+        wetPad: wetSendPad,
+        wetLead: wetSendLead,
+        wetClap: wetSendClap,
         noise: noiseBuffer
       };
     }
@@ -526,8 +577,8 @@
       };
     }
     return {
-      dry: customDest,
-      wet: customDest,
+      dry: customDest || (targetCtx ? targetCtx.destination : null),
+      wet: customDest || null,
       noise: createNoiseBuffer(targetCtx)
     };
   }
@@ -581,6 +632,47 @@
     fadeOutVoiceList(activeLeadVoices, now);
   }
 
+  function enforceVoicePolyphonyCap(list, maxVoices, now) {
+    if (!ctx || !list || list.length < maxVoices) return;
+    var excess = (list.length - maxVoices) + 1;
+    for (var i = 0; i < excess && list.length > 0; i++) {
+      var v = list.shift();
+      if (!v || (v.endTime && v.endTime <= now)) continue;
+      if (v.chokedAt && v.chokedAt <= now + 0.025) continue;
+      try {
+        if (v.startTime && v.startTime > now) {
+          v.gain.gain.cancelScheduledValues(now);
+          v.gain.gain.setValueAtTime(0.0001, now);
+          for (var j = 0; j < v.stops.length; j++) {
+            v.stops[j].stop(v.startTime);
+          }
+        } else {
+          if (typeof v.gain.gain.cancelAndHoldAtTime === 'function') {
+            v.gain.gain.cancelAndHoldAtTime(now);
+          } else {
+            var safeCur = Math.max(0.0001, Math.min(0.30, Number(v.gain.gain.value) || 0.05));
+            v.gain.gain.cancelScheduledValues(now);
+            v.gain.gain.setValueAtTime(safeCur, now);
+          }
+          v.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+          for (var k = 0; k < v.stops.length; k++) {
+            v.stops[k].stop(now + 0.032);
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
+  function disconnectOnEnded(srcNode, outNode, extraNode) {
+    if (!srcNode || !outNode) return;
+    srcNode.onended = function () {
+      try { outNode.disconnect(); } catch (e) {}
+      if (extraNode) {
+        try { extraNode.disconnect(); } catch (e2) {}
+      }
+    };
+  }
+
   function attachVoiceDisconnect(stops, voiceGain, sendGain) {
     if (!stops || !stops.length || !voiceGain) return;
     stops[0].onended = function () {
@@ -603,10 +695,15 @@
 
     voiceGain.connect(nodes.dry);
     if (nodes.wet && nodes.wet !== nodes.dry) {
-      sendGain = audioCtx.createGain();
-      sendGain.gain.value = midi < 52 ? 0.10 : (isPad ? 0.65 : 0.52);
-      voiceGain.connect(sendGain);
-      sendGain.connect(nodes.wet);
+      var sharedWet = midi < 52 ? nodes.wetBass : (isPad ? nodes.wetPad : nodes.wetChord);
+      if (sharedWet) {
+        voiceGain.connect(sharedWet);
+      } else {
+        sendGain = audioCtx.createGain();
+        sendGain.gain.value = midi < 52 ? 0.10 : (isPad ? 0.65 : 0.52);
+        voiceGain.connect(sendGain);
+        sendGain.connect(nodes.wet);
+      }
     }
 
     var safeVel = Math.max(0.05, Math.min(1.0, vel || 0.7));
@@ -639,6 +736,7 @@
         gpCg.gain.setValueAtTime(0.055 * safeVel, startTime);
         gpCg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.014);
         gpClk.connect(gpBp); gpBp.connect(gpCg); gpCg.connect(voiceGain);
+        disconnectOnEnded(gpClk, gpCg);
         gpClk.start(startTime); gpClk.stop(startTime + 0.02);
       }
       gLp.connect(voiceGain);
@@ -649,6 +747,7 @@
       gp1.start(startTime); gp2.start(startTime); gp3.start(startTime);
       gp1.stop(startTime + duration + 0.42); gp2.stop(startTime + duration + 0.42); gp3.stop(startTime + duration + 0.42);
       stops.push(gp1, gp2, gp3);
+      if (gpClk) stops.push(gpClk);
     } else if (effectiveInst === 'wurlitzer') {
       var wLp = audioCtx.createBiquadFilter();
       wLp.type = 'lowpass'; wLp.frequency.setValueAtTime(3200, startTime); wLp.Q.value = 1.1;
@@ -719,6 +818,7 @@
         ngPg.gain.setValueAtTime(0.045 * safeVel, startTime);
         ngPg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.015);
         ngP.connect(ngBp); ngBp.connect(ngPg); ngPg.connect(voiceGain);
+        disconnectOnEnded(ngP, ngPg);
         ngP.start(startTime); ngP.stop(startTime + 0.022);
       }
       ngLp.connect(voiceGain);
@@ -991,6 +1091,7 @@
         clickSrc.connect(bp);
         bp.connect(clickGain);
         clickGain.connect(voiceGain);
+        disconnectOnEnded(clickSrc, clickGain);
         clickSrc.start(startTime);
         clickSrc.stop(startTime + 0.03);
       }
@@ -1009,16 +1110,18 @@
       f2.stop(startTime + duration + 0.38);
       f3.stop(startTime + duration + 0.38);
       stops.push(f1, f2, f3);
+      if (clickSrc) stops.push(clickSrc);
     }
 
     attachVoiceDisconnect(stops, voiceGain, sendGain);
     if (trackVoiceList) {
       var nowT = audioCtx.currentTime || 0;
       pruneExpiredVoices(trackVoiceList, nowT);
-      trackVoiceList.push({ gain: voiceGain, stops: stops, startTime: startTime, endTime: startTime + duration + 0.48 });
-      if (trackVoiceList === activeLoopVoices && trackVoiceList.length > 160) {
-        trackVoiceList.splice(0, trackVoiceList.length - 120);
+      var capLimit = (trackVoiceList === activeSingleChordVoices) ? 24 : 44;
+      if (trackVoiceList.length >= capLimit) {
+        enforceVoicePolyphonyCap(trackVoiceList, capLimit, nowT);
       }
+      trackVoiceList.push({ gain: voiceGain, stops: stops, startTime: startTime, endTime: startTime + duration + 0.48 });
     }
   }
 
@@ -1234,10 +1337,14 @@
     vGain.connect(nodes.dry);
     var mWet = null;
     if (nodes.wet && nodes.wet !== nodes.dry) {
-      mWet = audioCtx.createGain();
-      mWet.gain.value = 0.65;
-      vGain.connect(mWet);
-      mWet.connect(nodes.wet);
+      if (nodes.wetLead) {
+        vGain.connect(nodes.wetLead);
+      } else {
+        mWet = audioCtx.createGain();
+        mWet.gain.value = 0.65;
+        vGain.connect(mWet);
+        mWet.connect(nodes.wet);
+      }
     }
 
     function trackMelStops(mStops, mEndSec) {
@@ -1279,10 +1386,17 @@
               ctxLeadList.splice(lvIdx, 1);
             }
           }
+          if (audioCtx === ctx && ctxLeadList.length >= 8) {
+            enforceVoicePolyphonyCap(ctxLeadList, 8, audioCtx.currentTime || 0);
+          }
           var melEntry = { gain: vGain, stops: mStops, startTime: startTime, endTime: mEndSec, chokedAt: 0 };
           ctxLeadList.push(melEntry);
           if (audioCtx === ctx) {
-            pruneExpiredVoices(activeLoopVoices, audioCtx.currentTime || 0);
+            var loopNow = audioCtx.currentTime || 0;
+            pruneExpiredVoices(activeLoopVoices, loopNow);
+            if (activeLoopVoices.length >= 44) {
+              enforceVoicePolyphonyCap(activeLoopVoices, 44, loopNow);
+            }
             activeLoopVoices.push(melEntry);
           }
         }
@@ -1315,6 +1429,7 @@
         flBg.gain.setValueAtTime(0.04 * vel, startTime);
         flBg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.045);
         flBr.connect(flBp); flBp.connect(flBg); flBg.connect(flLp);
+        disconnectOnEnded(flBr, flBg);
         flBr.start(startTime); flBr.stop(startTime + 0.055);
       }
       flLp.connect(vGain);
@@ -1519,6 +1634,7 @@
       cGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.035);
       cOsc.connect(cGain);
       cGain.connect(nodes.dry);
+      disconnectOnEnded(cOsc, cGain);
       cOsc.start(time);
       cOsc.stop(time + 0.04);
       return;
@@ -1535,6 +1651,7 @@
       k8Gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.44);
       k8Osc.connect(k8Gain);
       k8Gain.connect(nodes.dry);
+      disconnectOnEnded(k8Osc, k8Gain);
       k8Osc.start(time);
       k8Osc.stop(time + 0.46);
       return;
@@ -1550,6 +1667,7 @@
       kGain.gain.exponentialRampToValueAtTime(0.0001, time + (isBrush ? 0.16 : 0.22));
       kOsc.connect(kGain);
       kGain.connect(nodes.dry);
+      disconnectOnEnded(kOsc, kGain);
       kOsc.start(time);
       kOsc.stop(time + 0.24);
       return;
@@ -1574,10 +1692,16 @@
       clSrc.connect(clBp);
       clBp.connect(clGain);
       clGain.connect(nodes.dry);
+      var cw = null;
       if (nodes.wet && nodes.wet !== nodes.dry) {
-        var cw = audioCtx.createGain(); cw.gain.value = 0.18;
-        clGain.connect(cw); cw.connect(nodes.wet);
+        if (nodes.wetClap) {
+          clGain.connect(nodes.wetClap);
+        } else {
+          cw = audioCtx.createGain(); cw.gain.value = 0.18;
+          clGain.connect(cw); cw.connect(nodes.wet);
+        }
       }
+      disconnectOnEnded(clSrc, clGain, cw);
       clSrc.start(time);
       clSrc.stop(time + 0.19);
       return;
@@ -1598,6 +1722,7 @@
         nSrc.connect(bp);
         bp.connect(nGain);
         nGain.connect(nodes.dry);
+        disconnectOnEnded(nSrc, nGain);
         nSrc.start(time);
         nSrc.stop(time + 0.20);
       }
@@ -1611,6 +1736,7 @@
         sGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
         sOsc.connect(sGain);
         sGain.connect(nodes.dry);
+        disconnectOnEnded(sOsc, sGain);
         sOsc.start(time);
         sOsc.stop(time + 0.09);
       }
@@ -1645,6 +1771,7 @@
       hSrc.connect(hp);
       hp.connect(hGain);
       hGain.connect(nodes.dry);
+      disconnectOnEnded(hSrc, hGain);
       hSrc.start(time);
       hSrc.stop(time + decayH + 0.02);
       if (type === 'openHat' && openHatStateMap) {
@@ -1671,6 +1798,7 @@
       shGain.gain.linearRampToValueAtTime(0.085 * scale, time + 0.014);
       shGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.062);
       shSrc.connect(shBp); shBp.connect(shGain); shGain.connect(nodes.dry);
+      disconnectOnEnded(shSrc, shGain);
       shSrc.start(time); shSrc.stop(time + 0.075);
       return;
     }
@@ -1686,6 +1814,7 @@
       tmGain.gain.setValueAtTime(0.30 * scale, time);
       tmGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.17);
       tmOsc.connect(tmGain); tmGain.connect(nodes.dry);
+      disconnectOnEnded(tmOsc, tmGain);
       tmOsc.start(time); tmOsc.stop(time + 0.18);
       return;
     }
@@ -1703,6 +1832,7 @@
       clv1.connect(cg1); cg1.connect(clvG);
       clv2.connect(cg2); cg2.connect(clvG);
       clvG.connect(nodes.dry);
+      disconnectOnEnded(clv1, clvG);
       clv1.start(time); clv2.start(time);
       clv1.stop(time + 0.045); clv2.stop(time + 0.045);
     }
@@ -1717,11 +1847,11 @@
       else if (s % 4 === 0) evs.push({ type: 'clickLo', gain: 0.85, midi: 37, vel: 75, len: 70 });
       return evs;
     }
-    var preset = (groove && groove !== 'custom' && GROOVE_PRESETS[groove]) ? getGroovePreset(groove) : null;
+    var preset = (groove && groove !== 'custom' && GROOVE_PRESETS[groove]) ? GROOVE_PRESETS[groove] : null;
     var kit = drumKit || (preset && preset.kit) || settings.drumKit || 'studio';
     var grid = (!preset && customPattern)
-      ? decodeBeatPattern(customPattern)
-      : (preset ? preset.grid : (customPattern ? decodeBeatPattern(customPattern) : getGroovePreset('pop').grid));
+      ? getCachedBeatGrid(customPattern)
+      : (preset ? preset._grid : (customPattern ? getCachedBeatGrid(customPattern) : GROOVE_PRESETS.pop._grid));
 
     var kCode = grid[0][s] || 0;
     if (kCode > 0) {
@@ -1798,7 +1928,7 @@
     var offset = Math.max(0, Number(delaySec) || 0);
     var scheduleFn = function () {
       var nodes = getRoutingNodes(audioCtx, null);
-      scheduleSingleNoteVoice(audioCtx, nodes, midiNote, audioCtx.currentTime + 0.006 + offset, duration || 0.72, 'guitar', vel || 0.88, activeSingleChordVoices, false);
+      scheduleSingleNoteVoice(audioCtx, nodes, midiNote, audioCtx.currentTime + 0.014 + offset, duration || 0.72, 'guitar', vel || 0.88, activeSingleChordVoices, false);
     };
     if (audioCtx.state !== 'running') {
       audioCtx.resume().then(function () {
@@ -1818,7 +1948,7 @@
     var audioCtx = ensureContext();
     if (!audioCtx) return;
     var hitFn = function () {
-      scheduleDrumHit(audioCtx, null, type || 'kick', audioCtx.currentTime + 0.004, vel || 0.95, drumKit || settings.drumKit);
+      scheduleDrumHit(audioCtx, null, type || 'kick', audioCtx.currentTime + 0.012, vel || 0.95, drumKit || settings.drumKit);
     };
     if (audioCtx.state !== 'running') {
       audioCtx.resume().then(function () {
@@ -1843,7 +1973,7 @@
     }
     var fillFn = function () {
       var stepDur = (60 / transport.bpm) / 4;
-      var t0 = audioCtx.currentTime + 0.01;
+      var t0 = audioCtx.currentTime + 0.016;
       for (var f = 0; f < 4; f++) {
         scheduleDrumFillStep(audioCtx, null, f, t0 + f * stepDur, settings.drumKit);
       }
@@ -1865,7 +1995,7 @@
       if (reqId !== singleChordReqId) return;
       var now = audioCtx.currentTime;
       fadeOutVoiceList(activeSingleChordVoices, now);
-      scheduleChordVoices(audioCtx, null, midiNotes, now + 0.012, options.duration || 1.35, {
+      scheduleChordVoices(audioCtx, null, midiNotes, now + 0.016, options.duration || 1.35, {
         instrument: options.instrument || settings.instrument,
         playStyle: options.playStyle || settings.playStyle,
         trackSingleVoices: true
@@ -1890,7 +2020,7 @@
     var audioCtx = ensureContext();
     if (!audioCtx || typeof midiNote !== 'number' || !Number.isFinite(midiNote)) return;
     var melFn = function () {
-      scheduleMelodyNote(audioCtx, null, midiNote, audioCtx.currentTime + 0.005, duration || 0.42, 0.85, timbreOverride || settings.leadTimbre);
+      scheduleMelodyNote(audioCtx, null, midiNote, audioCtx.currentTime + 0.014, duration || 0.42, 0.85, timbreOverride || settings.leadTimbre);
     };
     if (audioCtx.state !== 'running') {
       audioCtx.resume().then(function () {
@@ -1929,7 +2059,7 @@
       : null;
     var totalSteps = layout ? layout.totalSixteenthSteps : totalChords * 16;
     var secPerSixteenth = (60 / transport.bpm) / 4;
-    var lookaheadSec = 0.11;
+    var lookaheadSec = 0.18;
 
     if (transport.nextStepTime < ctx.currentTime - 0.15) {
       transport.nextStepTime = ctx.currentTime + 0.02;
@@ -2047,14 +2177,13 @@
       (function (sIdx, cIdx, sInChord, mStep, sTime) {
         var delayMs = Math.max(0, (sTime - ctx.currentTime) * 1000);
         var tid = setTimeout(function () {
+          var tIdx = transport.uiTimers.indexOf(tid);
+          if (tIdx !== -1) transport.uiTimers.splice(tIdx, 1);
           if (transport.isPlaying && transport.onStepCallback) {
             transport.onStepCallback(sIdx, cIdx, sInChord, mStep);
           }
         }, delayMs);
         transport.uiTimers.push(tid);
-        if (transport.uiTimers.length > 64) {
-          transport.uiTimers.shift();
-        }
       })(stepIndex, chordIdx, offsetInChord, Math.floor(stepIndex / 2), stepTime);
 
       transport.nextStepTime += secPerSixteenth;
@@ -2081,6 +2210,7 @@
     function beginSchedulerRun() {
       if (!transport.isPlaying || lReq !== loopStartReqId || !ctx) return;
       transport.nextStepTime = ctx.currentTime + 0.04;
+      notifyAudioState();
       schedulerTick();
       if (transport.timerId) clearInterval(transport.timerId);
       transport.timerId = setInterval(schedulerTick, 25);
