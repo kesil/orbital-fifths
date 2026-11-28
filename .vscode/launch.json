@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Orbital Fifths: Start Studio Server",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.py",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Orbital Fifths: Headless Server (--no-browser)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.py",
+      "args": ["--no-browser"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Orbital Fifths: Run Verification Suite",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tests/verify_app.py",
+      "console": "integratedTerminal"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-font-scale="md">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,16 +7,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>Orbital Fifths — Songwriter &amp; Melody Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230b0e14' stroke='%23f5b041' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='28' fill='%23f5b041'%3EV%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/styles.css" />
   <script defer src="js/theory.js"></script>
   <script defer src="js/songs.js"></script>
   <script defer src="js/audio.js"></script>
+  <script defer src="js/visuals.js"></script>
   <script defer src="js/wheel.js"></script>
   <script defer src="js/melody.js"></script>
   <script defer src="js/export.js"></script>
+  <script defer src="js/cloud.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
+  <a href="#main-workbench" class="skip-link">Skip to Circle of Fifths &amp; Studio</a>
   <div id="studio-app" class="studio-app" data-mobile-view="wheel">
     <!-- Top Studio Header -->
     <header class="studio-header">
@@ -26,7 +30,7 @@
             <div class="brand-mark-inner">V</div>
           </div>
           <div class="brand-titles">
-            <span class="brand-name">Orbital Fifths</span>
+            <h1 class="brand-name">Orbital Fifths</h1>
             <input id="song-title-input" class="song-title-input" type="text" value="Untitled Song Sketch" aria-label="Song title" />
           </div>
         </div>
@@ -46,72 +50,160 @@
         </div>
 
         <div class="header-quick-btns">
-          <button id="mobile-drawer-btn" type="button" class="studio-btn is-sm mobile-only" aria-expanded="false">⚙ Sound &amp; Export</button>
-          <button id="help-guide-btn" type="button" class="studio-btn is-sm is-ghost" title="Quick Studio Guide &amp; Touch Gestures">?</button>
+          <button id="audio-unlock-btn" type="button" class="studio-btn is-sm is-danger is-hidden" title="Click to enable or unmute studio audio">🔇 Enable Audio</button>
+          <button id="tooltips-toggle-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Toggle rich music-theory &amp; songwriting suggestion hover tooltips" data-tip-title="Theory &amp; Suggestion Tooltips" data-tip-badge="Interactive Coach" data-tip-tone="cyan" data-tip-body="Shows rich harmonic theory, scale degrees, common tones, and songwriting suggestions whenever you hover over chords, wheel wedges, guitar frets, piano notes, or studio tools." data-tip-hint="Click to toggle generous hover explanations on or off.">💡 Tips</button>
+          <button id="font-scale-btn" type="button" class="studio-btn is-sm" title="Cycle UI text size: Standard / Large / XL" aria-label="Cycle UI text size">Aa</button>
+          <button id="cloud-status-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Google Cloud Vault &amp; API Billing Status">☁ Cloud</button>
+          <button id="mobile-drawer-btn" type="button" class="studio-btn is-sm mobile-only" aria-expanded="false" aria-controls="header-drawer">🎛 More</button>
+          <button id="help-guide-btn" type="button" class="studio-btn is-sm is-ghost" title="Quick Studio Guide &amp; Touch Gestures" aria-label="Open Quick Studio Guide">?</button>
+        </div>
+      </div>
+
+      <div id="mobile-quick-strip" class="mobile-quick-strip mobile-only" aria-label="Mobile tempo, sound, and groove controls">
+        <div class="mob-quick-tempo-row">
+          <button id="mob-bpm-down-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Hold or tap to decrease BPM" aria-label="Decrease BPM">−</button>
+          <button id="mob-bpm-pill-btn" type="button" class="studio-btn is-sm is-primary mob-bpm-pill" title="Open Tempo, Genre Presets &amp; Mix controls" aria-label="Open tempo, presets and mix sheet">⏱ 100 BPM ▾</button>
+          <button id="mob-bpm-up-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Hold or tap to increase BPM" aria-label="Increase BPM">+</button>
+          <button id="mob-tap-tempo-btn" type="button" class="studio-btn is-sm" title="Tap rhythmically to set tempo" aria-label="Tap tempo">Tap</button>
+          <button id="mob-beat-jump-btn" type="button" class="studio-btn is-sm is-cyan" title="Open Interactive 16-Step Beat Studio" aria-label="Open 16-step Beat Studio">🥁 Beat</button>
+        </div>
+        <div class="mob-quick-sound-row">
+          <select id="mob-instrument-select" class="studio-select" aria-label="Phone instrument selector"></select>
+          <select id="mob-groove-select" class="studio-select" aria-label="Phone drum groove selector"></select>
+          <button id="mob-sound-sheet-btn" type="button" class="studio-btn is-sm is-cyan" title="Open Feel, Bass, Drum Kit, Swing &amp; Stems" aria-label="Open Tempo, Feel and Stem Mix sheet">🎛 Mix</button>
         </div>
       </div>
 
       <div id="header-drawer" class="header-drawer">
         <div class="header-controls">
           <div class="control-group">
-            <span class="control-label">Sound</span>
+            <span class="control-label">Backing</span>
             <select id="instrument-select" class="studio-select" aria-label="Instrument timbre">
               <option value="feltPiano">Felt Piano</option>
+              <option value="grandPiano">Grand Piano</option>
               <option value="rhodes">Rhodes EP</option>
+              <option value="wurlitzer">Wurlitzer EP</option>
               <option value="guitar">Acoustic Guitar</option>
-              <option value="synthPad">Warm Synth</option>
+              <option value="nylonGuitar">Nylon Guitar</option>
+              <option value="cleanElectric">Clean Electric</option>
+              <option value="strings">Warm Strings</option>
               <option value="organ">Warm Organ</option>
+              <option value="synthPad">Warm Synth</option>
               <option value="synthPluck">80s Synth Pluck</option>
+              <option value="brassSynth">Brass Poly</option>
             </select>
             <select id="play-style-select" class="studio-select" aria-label="Chord play style">
               <option value="strum">Strum</option>
               <option value="block">Block</option>
+              <option value="pad">Sustained Pad</option>
+              <option value="arpUp">Arp Up</option>
+              <option value="arpDown">Arp Down</option>
               <option value="arp">Arpeggio</option>
+              <option value="pulse8">Pop 8th Pulse</option>
+              <option value="tresillo">Tresillo (3-3-2)</option>
+              <option value="offbeat">Offbeat Skank</option>
             </select>
             <select id="bass-feel-select" class="studio-select" aria-label="Bass feel">
               <option value="root">Root Bass</option>
               <option value="octave">Octave Pulse</option>
+              <option value="fifth">Root–5th Groove</option>
+              <option value="walking">Walking Bass</option>
+              <option value="syncopated">Syncopated Pocket</option>
+              <option value="pedal">Tonic Pedal 8ths</option>
+              <option value="subDrop">808 Sub Drop</option>
             </select>
             <select id="groove-select" class="studio-select" aria-label="Backing drum groove">
-              <option value="pop">Pop Beat</option>
+              <option value="pop">Pop / Rock</option>
+              <option value="fourFloor">4-On-Floor</option>
+              <option value="acoustic">Acoustic Pulse</option>
+              <option value="halfTime">Half-Time Bridge</option>
+              <option value="boomBap">Lo-Fi Boom-Bap</option>
               <option value="lofi">Lo-Fi Swing</option>
               <option value="indie">Indie 8ths</option>
               <option value="ballad">Ballad</option>
               <option value="shuffle">50s/60s Shuffle</option>
               <option value="bossa">Bossa Nova</option>
+              <option value="trap">Trap / Modern 808</option>
+              <option value="reggaeton">Reggaeton Dembow</option>
+              <option value="afrobeats">Afrobeats Bounce</option>
+              <option value="discoFunk">Disco / Funk</option>
+              <option value="house">Deep House</option>
+              <option value="dnb">Drum &amp; Bass</option>
+              <option value="motown">Motown Pocket</option>
+              <option value="countryTrain">Country Train</option>
+              <option value="synthwave">80s Synthwave</option>
+              <option value="custom">Custom 16-Step</option>
               <option value="click">Metronome</option>
+              <option value="chordsOnly">Drums Tacit</option>
               <option value="off">Drums Off</option>
             </select>
+            <button id="beat-studio-btn" type="button" class="studio-btn is-sm is-cyan" title="Open Interactive 16-Step Beat &amp; Swing Studio">🥁 Beat</button>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Lead</span>
+            <select id="lead-timbre-select" class="studio-select" aria-label="Lead melody timbre">
+              <option value="vocalLead">Vocal Lead</option>
+              <option value="bellPluck">Bell Pluck</option>
+              <option value="sawLead">Analog Saw</option>
+              <option value="whistle">Airy Whistle</option>
+              <option value="fluteLead">Airy Flute</option>
+              <option value="electricLead">Electric Solo</option>
+              <option value="marimba">Wood Marimba</option>
+              <option value="subPluck">Dark Synth Pluck</option>
+            </select>
+          </div>
+
+          <div class="control-group stem-mixer-group" role="group" aria-label="Active audio tracks (toggle on or off)">
+            <span class="control-label">Stems</span>
+            <button id="mute-chords-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Toggle Chords track">Chords</button>
+            <button id="mute-bass-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Toggle Bassline track">Bass</button>
+            <button id="mute-melody-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Toggle Lead track">Lead</button>
+            <button id="mute-drums-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Toggle Drums track">Drums</button>
           </div>
 
           <div class="control-group">
             <span class="control-label">BPM</span>
+            <button id="bpm-down-btn" type="button" class="studio-btn is-sm" title="Decrease BPM by 2" aria-label="Decrease BPM by 2">−</button>
             <input id="bpm-slider" class="bpm-slider" type="range" min="45" max="200" value="100" aria-label="Tempo BPM" />
-            <span id="bpm-readout" class="bpm-readout">100 BPM</span>
+            <button id="bpm-up-btn" type="button" class="studio-btn is-sm" title="Increase BPM by 2" aria-label="Increase BPM by 2">+</button>
+            <button id="bpm-readout" type="button" class="bpm-readout" title="Click to type exact BPM or pick a genre tempo preset">100 BPM</button>
             <button id="tap-tempo-btn" type="button" class="studio-btn is-sm">Tap</button>
           </div>
 
           <div class="control-group">
+            <span class="control-label">Vol</span>
+            <input id="volume-slider" class="reverb-slider" type="range" min="0" max="100" value="85" aria-label="Master volume" title="Master studio volume" />
             <span class="control-label">Space</span>
             <input id="reverb-slider" class="reverb-slider" type="range" min="0" max="100" value="28" aria-label="Reverb amount" />
-            <canvas id="audio-visualizer" class="viz-canvas" aria-label="Live audio spectrum"></canvas>
+            <div class="viz-wrap">
+              <canvas id="audio-visualizer" class="viz-canvas" role="button" tabindex="0" title="Click or press Enter to cycle: Spectrum / Pitch Chroma / Oscilloscope" aria-label="Live audio visualizer mode toggle"></canvas>
+              <span id="viz-mode-label" class="viz-mode-pill">Spectrum</span>
+            </div>
           </div>
         </div>
 
         <div class="header-actions">
-          <button id="share-song-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Copy shareable song URL link">🔗 Share</button>
-          <button id="export-midi-btn" type="button" class="studio-btn is-sm" title="Download Standard MIDI File (.mid)">MIDI</button>
-          <button id="export-wav-btn" type="button" class="studio-btn is-sm" title="Render &amp; Download Studio Audio (.wav)">WAV</button>
-          <button id="lead-sheet-btn" type="button" class="studio-btn is-sm" title="View &amp; Print Songwriter Lead Sheet">Lead Sheet</button>
-          <button id="reset-song-btn" type="button" class="studio-btn is-sm is-ghost" title="Clear all sections and start fresh">New</button>
+          <button id="ai-cowrite-btn" type="button" class="studio-btn is-sm is-cyan" title="Cloud Vertex AI Songwriter Co-Producer">✨ Co-Write</button>
+          <button id="quick-save-song-btn" type="button" class="studio-btn is-sm is-primary" title="Save full song snapshot to Local &amp; Cloud Vault">★ Save Song</button>
+          <button id="projects-btn" type="button" class="studio-btn is-sm" title="Open Saved Songs, Progressions, Starred Hits &amp; Cloud Billing">📂 Vault <span id="vault-count-badge" class="mob-badge">0</span></button>
+          <button id="share-song-btn" type="button" class="studio-btn is-sm is-cyan" title="Copy shareable song URL link">🔗 Share</button>
+          <button id="export-hub-btn" type="button" class="studio-btn is-sm" title="Export 9 formats: MIDI, WAV, Stems, ChordPro, ABC, MusicXML, Tab, Lead Sheet &amp; Markdown">⬇ Export Suite</button>
+          <button id="export-midi-btn" type="button" class="studio-btn is-sm quick-exp-btn" title="Quick Download Multi-Track MIDI (.mid)">MIDI</button>
+          <button id="export-wav-btn" type="button" class="studio-btn is-sm quick-exp-btn" title="Quick Render Studio WAV Audio (.wav)">WAV</button>
+          <button id="lead-sheet-btn" type="button" class="studio-btn is-sm quick-exp-btn" title="View &amp; Print Songwriter Lead Sheet">Lead Sheet</button>
+          <button id="reset-song-btn" type="button" class="studio-btn is-sm is-ghost" title="Start a fresh song (Ctrl+Z Undo recovers)">New</button>
         </div>
       </div>
     </header>
 
+    <div id="mobile-prog-bar" class="mobile-prog-bar" aria-label="Active section summary"></div>
+
     <!-- Upper 2-Column Workbench -->
-    <main class="workbench-grid">
+    <main id="main-workbench" class="workbench-grid" tabindex="-1">
       <!-- Left Column: Interactive Circle of Fifths + Progression Builder -->
-      <section class="studio-card left-column">
+      <section class="studio-card left-column" aria-labelledby="left-workbench-heading">
+        <h2 id="left-workbench-heading" class="sr-only">Circle of Fifths &amp; Chord Progression</h2>
         <div class="wheel-toolbar">
           <div class="segmented-group" role="group" aria-label="Wheel click mode">
             <button id="mode-build-btn" type="button" class="seg-btn is-active">+ Build Combo</button>
@@ -121,6 +213,7 @@
           <div class="header-actions">
             <button id="recipes-btn" type="button" class="studio-btn is-sm" title="Load classic songwriting progression formulas">✦ Recipes</button>
             <button id="voice-leading-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Smoothly invert chords for seamless voice-leading">Smooth Voicing</button>
+            <button id="quick-search-jump-btn" type="button" class="studio-btn is-sm" title="Search 9,505 songs by title, artist, chords or Roman numerals (/)">🔍 Search</button>
             <select id="ext-mode-select" class="studio-select" aria-label="Chord extensions">
               <option value="triad">Triads</option>
               <option value="diatonic7">Auto 7ths</option>
@@ -139,56 +232,123 @@
         <div id="cof-wheel-container" class="wheel-stage"></div>
 
         <div class="wheel-legend">
-          <span class="legend-item"><span class="legend-swatch" style="background: var(--gold);"></span>Tonic (Home)</span>
-          <span class="legend-item"><span class="legend-swatch" style="background: var(--cyan);"></span>Subdominant (Lift)</span>
-          <span class="legend-item"><span class="legend-swatch" style="background: var(--coral);"></span>Dominant (Pull)</span>
-          <span class="legend-item"><span class="legend-swatch" style="background: var(--violet);"></span>Borrowed / Sec. Dom</span>
-          <span class="legend-item"><span class="legend-swatch" style="background: var(--emerald);"></span>Suggested Next</span>
+          <span class="legend-item" data-tip-title="Tonic (Home)" data-tip-badge="Stability • I / vi / iii" data-tip-tone="gold" data-tip-body="Anchor chords sharing strong common tones with the home key center. Great for Verse Bar 1 grounding and final Chorus landings." data-tip-hint="Hover any gold wedge on the wheel to inspect its exact notes."><span class="legend-swatch" style="background: var(--gold);"></span>Tonic (Home)</span>
+          <span class="legend-item" data-tip-title="Subdominant (Lift)" data-tip-badge="Expansion • IV / ii" data-tip-tone="cyan" data-tip-body="Chords that move upward/counter-clockwise away from home—creating bright anticipation for Pre-Choruses and off-tonic Chorus lifts." data-tip-hint="Follow IV with minor iv or Dominant V7 for maximum motion."><span class="legend-swatch" style="background: var(--cyan);"></span>Subdominant (Lift)</span>
+          <span class="legend-item" data-tip-title="Dominant (Pull)" data-tip-badge="Tension • V / vii°" data-tip-tone="coral" data-tip-body="Contains the restless leading tone pulling half a step up to the Tonic. Creates excitement at Pre-Chorus ends and turnarounds." data-tip-hint="Try V7sus4 → V7 right before dropping into the Chorus!"><span class="legend-swatch" style="background: var(--coral);"></span>Dominant (Pull)</span>
+          <span class="legend-item" data-tip-title="Borrowed / Secondary Dominant" data-tip-badge="Modal Color" data-tip-tone="violet" data-tip-body="Chromatic color chords outside the 7 diatonic notes (like minor iv, ♭VII, or V7/vi) that give hit songs instant nostalgia and drama." data-tip-hint="Ideal in Bridges, Pre-Chorus surprises, or Bar 4 of a loop."><span class="legend-swatch" style="background: var(--violet);"></span>Borrowed / Sec. Dom</span>
+          <span class="legend-item" data-tip-title="Suggested Next (Hit + Theory)" data-tip-badge="Co-Writer Halos" data-tip-tone="emerald" data-tip-body="Glowing emerald arcs mark the top next chords predicted from 9,505 hit songs combined with circle-of-fifths gravity." data-tip-hint="Click any pulsing halo wedge to build a hit progression in one tap."><span class="legend-swatch" style="background: var(--emerald);"></span>Suggested Next</span>
+          <span class="legend-item" data-tip-title="Rings &amp; Diminished (°)" data-tip-badge="Outer Maj • Mid min • Inner dim" data-tip-tone="coral" data-tip-body="Outer ring = Major chords, Middle ring = Relative minor (m), Inner ring = Diminished (° = stacked minor 3rds, vii° restless leading-tone chord)." data-tip-hint="Click any wedge to hear and add; tap the outer bezel to switch keys.">Rings: Maj / m / ° (dim)</span>
         </div>
 
         <div class="section-bar">
           <div id="section-tabs" class="section-tabs" role="tablist" aria-label="Song sections"></div>
           <div class="section-transport">
             <button id="play-loop-btn" type="button" class="studio-btn is-primary" title="Play or Stop active section loop (Space)">▶ Play Loop</button>
-            <button id="play-arrangement-btn" type="button" class="studio-btn is-sm" title="Play full song arrangement chain">Play All</button>
+            <button id="play-arrangement-btn" type="button" class="studio-btn is-sm" title="Play full song arrangement chain across every section loop">Play All</button>
+            <button id="song-builder-btn" type="button" class="studio-btn is-sm is-cyan" title="Open Multi-Loop Full Song Builder (Intro, Verse, Pre-Chorus, Chorus, Bridge, Outro)">🏗 Song Builder</button>
             <button id="suggest-section-btn" type="button" class="studio-btn is-sm" title="Generate a contrasting progression for this section">Suggest Section</button>
+            <button id="save-prog-btn" type="button" class="studio-btn is-sm" title="Save active progression to Vault for instant reuse in any key">★ Save Combo</button>
+            <button id="modulate-btn" type="button" class="studio-btn is-sm" title="Modulate to a new key or insert a pivot turnaround">🚀 Modulate</button>
+            <button id="copy-section-btn" type="button" class="studio-btn is-sm" title="Clone chords/melody/lyrics to another section">⧉ Copy To...</button>
           </div>
         </div>
 
-        <div id="progression-strip" class="progression-strip" aria-label="Active chord progression"></div>
+        <div id="section-flow-bar" class="section-flow-bar" aria-label="Section loop feel and transition coach"></div>
+
+        <div id="progression-strip" class="progression-strip" role="tabpanel" aria-label="Active chord progression"></div>
+
+        <div class="quick-chord-bar">
+          <div class="input-clear-wrap">
+            <input id="quick-chord-input" class="quick-chord-input" type="text" placeholder="Type chords or Roman numerals: C G/B Am F  or  I V/7 vi IV iv" aria-label="Type chord progression" />
+            <button id="quick-chord-clear-btn" type="button" class="search-clear-btn is-hidden" title="Clear chord input" aria-label="Clear chord input">×</button>
+          </div>
+          <button id="quick-chord-apply-btn" type="button" class="studio-btn is-sm">Load</button>
+        </div>
+
+        <div id="nl-director-bar" class="nl-director-bar" role="region" aria-labelledby="nl-director-label">
+          <div class="nl-director-top">
+            <span id="nl-director-label" class="nl-director-badge" data-tip-title="Plain-Language Cloud AI Music Director" data-tip-badge="Google Cloud Vertex AI" data-tip-tone="cyan" data-tip-body="Ask in plain English to modify any part of the music: change key or mode, adjust BPM, reharmonize with 7th/9th or borrowed chords, switch instruments, spark a trap/house/boom-bap beat, or generate a topline melody." data-tip-hint="Press Enter or click Modify. Every AI edit is 1-click undoable (Ctrl+Z).">✨ Ask Cloud AI</span>
+            <span id="nl-director-source-pill" class="song-badge">Google Cloud AI</span>
+          </div>
+          <div class="nl-director-form">
+            <div class="input-clear-wrap nl-input-wrap">
+              <input id="nl-director-input" class="nl-director-input" type="text" maxlength="320" placeholder="Ask Cloud AI to modify the music (e.g. &quot;darker in D minor at 92 BPM with Rhodes &amp; trap 808 beat&quot;)..." aria-label="Ask Cloud AI in plain language to modify the music" />
+              <button id="nl-director-clear-btn" type="button" class="search-clear-btn is-hidden" title="Clear AI request input" aria-label="Clear AI request input">×</button>
+            </div>
+            <button id="nl-director-submit-btn" type="button" class="studio-btn is-sm is-primary" title="Translate plain-language request into live music changes via Google Cloud API">✨ Modify</button>
+            <button id="nl-director-undo-btn" type="button" class="studio-btn is-sm" title="Undo last musical modification (Ctrl+Z)" disabled>Undo</button>
+          </div>
+          <div class="nl-chip-row" role="group" aria-label="Example plain-language modification requests">
+            <button type="button" class="starter-chip nl-example-chip" data-nl-prompt="Make it darker in D minor at 92 BPM with Rhodes electric piano, trap 808 beat, and soulful melody">Dark D Minor Trap</button>
+            <button type="button" class="starter-chip nl-example-chip" data-nl-prompt="Add jazzy 9th chords on warm Rhodes at 86 BPM with lo-fi boom-bap swing and walking bass">Jazzy Rhodes Lo-Fi</button>
+            <button type="button" class="starter-chip nl-example-chip" data-nl-prompt="Turn this into a 124 BPM 4-on-the-floor chorus lift with synth pad, octave bass, and +3rd vocal harmony">124 BPM Chorus Lift</button>
+            <button type="button" class="starter-chip nl-example-chip" data-nl-prompt="Switch to acoustic guitar fingerpicking at 82 BPM with a nostalgic borrowed minor iv chord">Acoustic Nostalgia</button>
+            <button type="button" class="starter-chip nl-example-chip" data-nl-prompt="Transpose the song up 2 semitones and lock the drum beat to the melody">Transpose +2 &amp; Lock Beat</button>
+          </div>
+          <div id="nl-director-status" class="nl-director-status is-empty" role="status" aria-live="polite" aria-atomic="true"></div>
+        </div>
+
+        <div id="hit-coach-bar" class="hit-coach-bar"></div>
 
         <div id="compact-match-bar" class="compact-match-bar"></div>
 
         <div class="prog-actions">
           <div class="prog-action-left">
-            <button id="transpose-down-btn" type="button" class="studio-btn is-sm" title="Transpose chords and melody down 1 semitone">♭ -1</button>
-            <button id="transpose-up-btn" type="button" class="studio-btn is-sm" title="Transpose chords and melody up 1 semitone">♯ +1</button>
+            <button id="transpose-down-btn" type="button" class="studio-btn is-sm" title="Transpose entire song &amp; key down 1 semitone" aria-label="Transpose song down 1 semitone">♭ -1</button>
+            <button id="transpose-up-btn" type="button" class="studio-btn is-sm" title="Transpose entire song &amp; key up 1 semitone" aria-label="Transpose song up 1 semitone">♯ +1</button>
             <button id="undo-chord-btn" type="button" class="studio-btn is-sm" title="Undo last edit (Ctrl+Z or Backspace)">Undo</button>
             <button id="redo-btn" type="button" class="studio-btn is-sm" title="Redo (Ctrl+Y)">Redo</button>
-            <button id="clear-combo-btn" type="button" class="studio-btn is-sm" title="Clear active chords (Esc)">Clear</button>
+            <button id="clear-combo-btn" type="button" class="studio-btn is-sm is-danger" title="Clear chords in active section (Undo restores)">✕ Clear Chords</button>
+            <button id="clear-section-btn" type="button" class="studio-btn is-sm is-danger" title="Clear chords, melody, lyrics &amp; custom beat in active section (Undo restores)">✕ Clear Section</button>
+            <button id="clear-all-btn" type="button" class="studio-btn is-sm is-danger" title="Clear all sections &amp; start fresh (Undo restores)">✕ Clear Song</button>
+            <button id="toggle-arc-viz-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Show or hide Harmonic Tension &amp; Voice-Leading Arc">∿ Arc Viz</button>
           </div>
           <span id="prog-summary-text" class="song-meta-text">Tap outer bezel to set key • Long-press or Shift+Click to audition</span>
+        </div>
+
+        <div id="harmonic-arc-box" class="harmonic-arc-box">
+          <div class="voicing-box-title">
+            <span>Harmonic Tension &amp; 4-Voice Smooth Voice Leading</span>
+            <span class="song-meta-text">Gold dash = common tone • Green = ½-step resolution</span>
+          </div>
+          <div id="harmonic-arc-viz" class="harmonic-arc-viz"></div>
         </div>
       </section>
 
       <!-- Right Column: Songwriter Intelligence Panel -->
-      <section class="studio-card right-column">
-        <div class="intel-tabs" role="tablist">
-          <button id="intel-tab-songs" type="button" class="intel-tab is-active" role="tab" aria-selected="true">Hit Song Matcher</button>
-          <button id="intel-tab-voicings" type="button" class="intel-tab" role="tab" aria-selected="false">Voicings &amp; Capo Lab</button>
-          <button id="intel-tab-lyrics" type="button" class="intel-tab" role="tab" aria-selected="false">Lyrics &amp; Arrangement</button>
+      <section class="studio-card right-column" aria-labelledby="right-workbench-heading">
+        <h2 id="right-workbench-heading" class="sr-only">Songwriter Studio Tools</h2>
+        <div class="intel-tabs" role="tablist" aria-label="Songwriter studio tools">
+          <button id="intel-tab-songs" type="button" class="intel-tab is-active" role="tab" aria-selected="true" aria-controls="panel-songs">Hit Matcher</button>
+          <button id="intel-tab-song" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="panel-song-builder">🏗 Song Builder</button>
+          <button id="intel-tab-beats" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="panel-beats">🥁 Beat Studio</button>
+          <button id="intel-tab-voicings" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="panel-voicings">🎸 Guitar &amp; Capo</button>
+          <button id="intel-tab-lyrics" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="panel-lyrics">Lyrics &amp; Meter</button>
         </div>
 
         <!-- Tab 1: Hit Song Matcher -->
-        <div id="panel-songs" class="intel-panel is-active">
+        <div id="panel-songs" class="intel-panel is-active" role="tabpanel" aria-labelledby="intel-tab-songs">
+          <div class="song-search-hero">
+            <div class="song-search-input-wrap">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input id="song-search-input" class="song-search-input" type="search" placeholder="Search 9,505 songs: title, artist, chords (C G Am F), Roman (I-V-vi-IV), or year..." aria-label="Search songs" />
+              <button id="song-search-clear-btn" type="button" class="search-clear-btn is-hidden" title="Clear search" aria-label="Clear search">×</button>
+            </div>
+            <button id="search-scope-btn" type="button" class="studio-btn is-sm is-cyan" title="Toggle searching within active wheel chords vs across all 9,505 songs">Match + Chords</button>
+          </div>
+
           <div class="narrowing-banner">
-            <div class="narrowing-top">
+            <div class="narrowing-top" role="status" aria-live="polite" aria-atomic="true">
               <span id="narrowing-title" class="narrowing-title">Press chords on the wheel to discover matching songs</span>
-              <span id="narrowing-count-badge" class="narrowing-count-badge">0 / 0</span>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span id="originality-badge" class="song-badge"></span>
+                <span id="narrowing-count-badge" class="narrowing-count-badge">0 / 0</span>
+              </div>
             </div>
             <div class="narrowing-bar-track">
               <div id="narrowing-bar-fill" class="narrowing-bar-fill" style="width: 100%;"></div>
             </div>
+            <div id="era-sparkline" class="era-sparkline" aria-label="Matches by decade"></div>
             <div id="next-chords-bar" class="next-chords-bar"></div>
           </div>
 
@@ -222,48 +382,93 @@
               <option value="oldest">Oldest (1900s→)</option>
               <option value="newest">Newest (2020s→)</option>
             </select>
-            <input id="song-search-input" class="song-search-input" type="search" placeholder="Search song or artist..." aria-label="Search songs" />
+            <button id="starred-only-btn" type="button" class="studio-btn is-sm" title="Show only your starred songs">★ Starred</button>
+            <button id="reset-song-filters-btn" type="button" class="studio-btn is-sm is-danger is-hidden" title="Reset search &amp; all song filters to default">✕ Reset Filters</button>
           </div>
 
-          <div id="song-list" class="song-list" aria-live="polite"></div>
+          <div id="song-list" class="song-list"></div>
         </div>
 
         <!-- Tab 2: Voicings & Guitar Capo Lab -->
-        <div id="panel-voicings" class="intel-panel">
+        <div id="panel-voicings" class="intel-panel" role="tabpanel" aria-labelledby="intel-tab-voicings">
           <div class="voicing-box-title">
             <span id="voicing-chord-title">Selected Chord: C Major</span>
             <span class="song-meta-text">Tap diagram to hear voicing</span>
           </div>
           <div class="voicing-grid">
-            <div class="voicing-box is-clickable" title="Tap to play piano voicing">
+            <div class="voicing-box is-clickable" title="Tap or press Enter to play piano voicing">
               <div class="voicing-box-title"><span>Piano Voicing</span><span class="song-meta-text">Tap to hear</span></div>
-              <div id="piano-diagram-box"></div>
+              <div id="piano-diagram-box" role="button" tabindex="0" aria-label="Play piano chord voicing"></div>
             </div>
-            <div class="voicing-box is-clickable" title="Tap to strum guitar voicing">
-              <div class="voicing-box-title"><span>Guitar Diagram</span><span class="song-meta-text">Tap to strum</span></div>
-              <div id="guitar-diagram-box"></div>
+            <div class="voicing-box is-clickable" title="Tap or press Enter to strum guitar voicing">
+              <div class="voicing-box-title">
+                <span>Guitar Diagram</span>
+                <div class="voicing-box-tools">
+                  <button id="guitar-shape-prev-btn" type="button" class="studio-btn is-sm" title="Previous neck position / CAGED shape" aria-label="Previous guitar chord shape">‹</button>
+                  <span id="guitar-shape-label" class="song-meta-text">Open</span>
+                  <button id="guitar-shape-next-btn" type="button" class="studio-btn is-sm" title="Next neck position / CAGED shape" aria-label="Next guitar chord shape">›</button>
+                  <button id="lefty-guitar-btn" type="button" class="studio-btn is-sm" title="Flip guitar chord diagram for left-handed players">Left-Handed</button>
+                </div>
+              </div>
+              <div id="guitar-diagram-box" role="button" tabindex="0" aria-label="Strum guitar chord voicing"></div>
+              <div class="diagram-symbol-legend" aria-label="Guitar chord diagram symbol key"><span><strong>○</strong> Open string</span> • <span><strong>×</strong> Muted string</span> • <span><strong>1–4</strong> Finger # (1=Index)</span></div>
             </div>
           </div>
           <div class="arrangement-box">
             <div class="voicing-box-title">
-              <span>Guitar Capo Advisor (Full Progression)</span>
-              <span class="song-meta-text">Ranked for open-chord ease</span>
+              <span>Guitar Capo Advisor &amp; Virtual Capo</span>
+              <span class="song-meta-text">Click Apply Capo to view open shapes above</span>
             </div>
+            <div id="active-capo-banner" class="active-capo-banner"></div>
             <div id="capo-advisor-list" class="capo-list"></div>
+          </div>
+          <div class="arrangement-box fretboard-box">
+            <div class="voicing-box-title">
+              <span>Interactive 12-Fret Guitar Neck Explorer</span>
+              <div class="voicing-box-tools">
+                <button id="fretboard-play-arp-btn" type="button" class="studio-btn is-sm is-primary" title="Animate and audition chord arpeggio along the neck">▶ Play Arpeggio</button>
+                <button id="fretboard-play-hook-btn" type="button" class="studio-btn is-sm is-cyan" title="Animate and audition a pentatonic hook riff on the neck">▶ Play Hook</button>
+                <button id="fretboard-label-btn" type="button" class="studio-btn is-sm" title="Switch note names (C E G) vs chord intervals (R 3 5 ♭7)">Labels: Notes</button>
+                <button id="fretboard-mode-btn" type="button" class="studio-btn is-sm" title="Cycle Neck Lens: Full Key / Chord Shape / Arpeggio Box / Hook Box">Scale: Full Key</button>
+              </div>
+            </div>
+            <div class="fretboard-controls-bar">
+              <div class="segmented-group" role="group" aria-label="Guitar neck learning lens">
+                <button id="lens-voicing-btn" type="button" class="seg-btn">Chord Shape</button>
+                <button id="lens-arp-btn" type="button" class="seg-btn">Arpeggio Box</button>
+                <button id="lens-hook-btn" type="button" class="seg-btn">Hook Box</button>
+                <button id="lens-full-btn" type="button" class="seg-btn is-active">Full Key</button>
+              </div>
+              <span class="fretboard-gauge-hint">Gold = Root (R) • Coral = Chord Tone • Cyan = Pentatonic Hook • Slate = Scale • × = Muted • Thick bottom = Low 6E</span>
+            </div>
+            <div id="fretboard-viz" class="fretboard-viz"></div>
           </div>
           <div id="scale-notes-bar" class="arrangement-box"></div>
         </div>
 
         <!-- Tab 3: Lyrics, Syllable Meter & Arrangement -->
-        <div id="panel-lyrics" class="intel-panel">
-          <div class="voicing-box-title">
-            <span id="lyric-section-label">Verse Lyrics &amp; Meter</span>
-            <span class="song-meta-text">Live syllable count + end-word rhyme groups</span>
+        <div id="panel-lyrics" class="intel-panel" role="tabpanel" aria-labelledby="intel-tab-lyrics">
+          <div class="lyrics-toolbar">
+            <div class="lyrics-toolbar-left">
+              <span id="lyric-section-label">Verse Lyrics &amp; Meter</span>
+              <span id="rhyme-scheme-badge" class="song-badge">Scheme: —</span>
+            </div>
+            <div class="header-actions">
+              <select id="lyric-bars-select" class="studio-select" aria-label="Bars per lyric line">
+                <option value="1">1 Bar / Line</option>
+                <option value="2">2 Bars / Line</option>
+              </select>
+              <button id="stamp-chords-btn" type="button" class="studio-btn is-sm" title="Prefix lyric lines with your active section chords">[+ Chords]</button>
+              <button id="sync-lyrics-to-melody-btn" type="button" class="studio-btn is-sm is-primary" title="Generate an 8th-note vocal topline matching each line's syllables &amp; bar chord">✦ Syllables → Melody</button>
+              <button id="clear-lyrics-btn" type="button" class="studio-btn is-sm is-danger" title="Clear lyrics in active section (Undo restores)">✕ Clear Lyrics</button>
+            </div>
           </div>
           <div class="lyrics-workspace">
-            <textarea id="lyric-editor" class="lyric-editor" placeholder="Write lyrics for this section here...&#10;Each line automatically counts syllables&#10;And highlights end-word rhymes on the right."></textarea>
+            <textarea id="lyric-editor" class="lyric-editor" aria-labelledby="lyric-section-label" placeholder="Write lyrics for this section here...&#10;Each line syncs to a bar &amp; chord on the right,&#10;Counts syllables against your melody notes,&#10;And suggests perfect &amp; slant rhymes below."></textarea>
             <div id="syllable-meter-list" class="syllable-meter-list"></div>
           </div>
+
+          <div id="rhyme-helper-bar" class="rhyme-helper-bar"></div>
 
           <div class="arrangement-box">
             <div class="voicing-box-title">
@@ -279,18 +484,125 @@
                 <option value="Bridge">Bridge</option>
               </select>
               <button id="add-arr-btn" type="button" class="studio-btn is-sm">+ Append Section</button>
+              <button id="clear-arr-btn" type="button" class="studio-btn is-sm is-danger" title="Reset arrangement timeline to active section only (Undo restores)">✕ Clear Timeline</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Multi-Loop Song Builder & Co-Architect -->
+        <div id="panel-song-builder" class="intel-panel" role="tabpanel" aria-labelledby="intel-tab-song">
+          <div class="arrangement-box song-blueprint-bar">
+            <div class="voicing-box-title">
+              <span>Full-Song Blueprint Generator &amp; Loop Co-Architect</span>
+              <span class="song-meta-text">Pair contrasting grooves, bass feels &amp; loops across all 6 parts</span>
+            </div>
+            <div class="blueprint-controls-row">
+              <select id="song-blueprint-select" class="studio-select" aria-label="Full song blueprint style"></select>
+              <label class="blueprint-keep-label" title="Keep chords/melody in your currently active section while building complementary parts around it">
+                <input id="blueprint-keep-active-chk" type="checkbox" checked />
+                <span>Keep current section</span>
+              </label>
+              <button id="apply-blueprint-btn" type="button" class="studio-btn is-sm is-primary">✦ Build Full Song</button>
+              <button id="fill-missing-sections-btn" type="button" class="studio-btn is-sm is-cyan">✦ Fill Empty Parts</button>
+              <button id="builder-play-song-btn" type="button" class="studio-btn is-sm">▶ Play Full Song</button>
+              <button id="builder-clear-all-btn" type="button" class="studio-btn is-sm is-danger" title="Clear chords, melodies &amp; lyrics across all 6 sections (Undo restores)">✕ Clear All Parts</button>
+            </div>
+          </div>
+
+          <div class="arrangement-box">
+            <div class="voicing-box-title">
+              <span>Full-Song Dynamic Energy &amp; Section Seam Coach</span>
+              <span class="song-meta-text">Click any part to jump, reorder, loop, or audition seams</span>
+            </div>
+            <div id="builder-energy-viz" class="builder-energy-viz" aria-label="Full-song energy and tension arc"></div>
+            <div id="builder-arrangement-bar" class="builder-arrangement-bar"></div>
+            <div id="builder-transition-coach" class="builder-transition-coach"></div>
+          </div>
+
+          <div id="song-parts-grid" class="song-parts-grid"></div>
+        </div>
+
+        <!-- Tab 5: Interactive Beat Studio & Groove Lab -->
+        <div id="panel-beats" class="intel-panel" role="tabpanel" aria-labelledby="intel-tab-beats">
+          <div class="arrangement-box beat-toolbar">
+            <div class="voicing-box-title">
+              <span>16-Step Drum Machine &amp; Groove Lab</span>
+              <span id="beat-active-badge" class="song-badge">Preset: Pop / Rock</span>
+              <span class="song-meta-text">Tap steps to toggle Off → Normal → Accent → Alt/Open Hat</span>
+            </div>
+            <div class="beat-controls-row beat-gen-cluster">
+              <select id="beat-gen-style-select" class="studio-select" aria-label="Beat generator style" title="Choose a rhythmic groove style or Smart Match for this section" data-tip-title="Beat Generator Style" data-tip-badge="Procedural Groove" data-tip-tone="gold" data-tip-body="Choose a rhythmic architecture or Smart Match (adapts to your active song section and BPM) before sparking a fresh 16-step groove." data-tip-hint="Click Spark Beat repeatedly to audition fresh rhythmic pockets.">
+                <option value="smartSection">Smart Match (Section + BPM)</option>
+                <option value="popAnthem">Pop / Rock Hook</option>
+                <option value="fourFloor">4-On-Floor / Nu-Disco</option>
+                <option value="trap808">Trap / 808 Hat Rolls</option>
+                <option value="boomBap">Lo-Fi / Boom-Bap Pocket</option>
+                <option value="dembowAfro">Tresillo / Reggaeton / Afro</option>
+                <option value="funkGhost">Funk / Ghost Breakbeat</option>
+                <option value="indieDrive">Indie / Synthwave Drive</option>
+                <option value="acousticWarm">Acoustic / Singer-Songwriter</option>
+                <option value="euclidean">Euclidean Polyrhythm</option>
+              </select>
+              <button id="spark-beat-btn" type="button" class="studio-btn is-sm is-primary" title="Generate a fresh 16-step beat pattern matching the selected style (click again for new variations)" data-tip-title="✦ Spark Beat" data-tip-badge="Instant Drum Co-Writer" data-tip-tone="gold" data-tip-body="Generates a fresh, punchy 4-lane × 16-step drum groove tuned to your selected style, BPM, and song section." data-tip-hint="Every click creates a fresh rhythmic variation—undoable anytime.">✦ Spark Beat</button>
+              <button id="beat-clear-btn" type="button" class="studio-btn is-sm is-danger" title="Clear 16-step beat grid (Undo restores)">✕ Clear Beat</button>
+              <button id="beat-lock-melody-btn" type="button" class="studio-btn is-sm is-cyan" title="Align kick &amp; percussion accents to lock in the pocket with your active melody notes" data-tip-title="Lock Beat to Melody" data-tip-badge="Pocket Glue" data-tip-tone="cyan" data-tip-body="Analyzes your Bar 1 topline melody attacks and places kick and percussion hits to reinforce the hook while preserving the backbeat." data-tip-hint="Generate or record a melody first for tightest hook-to-kick lock.">Lock to Melody</button>
+              <button id="beat-syncopate-btn" type="button" class="studio-btn is-sm" title="Shift kicks into off-beat 16th/8th syncopations with an upbeat open hat" data-tip-title="Syncopate Beat" data-tip-badge="Push Pocket" data-tip-tone="cyan" data-tip-body="Displaces square on-beat kicks onto driving &apos;e&apos; and &apos;&amp;&apos; anticipations with an open hi-hat lift.">Syncopate</button>
+              <button id="beat-halftime-btn" type="button" class="studio-btn is-sm" title="Flip between spacious Half-Time backbeat (Beat 3) and driving Double/2-4 groove" data-tip-title="Half / Double Feel" data-tip-badge="Energy Switch" data-tip-tone="gold" data-tip-body="Toggles between half-time spaciousness (snare on beat 3, ideal for Bridges and Trap breakdowns) and driving 2-and-4 backbeats." data-tip-hint="Great for instant Verse → Chorus or Chorus → Bridge contrast.">Half / Double</button>
+              <button id="beat-variation-btn" type="button" class="studio-btn is-sm" title="Mutate active beat with fresh kick pickups, ghost snares, hat rolls &amp; percussion">✦ Mutate</button>
+            </div>
+            <div class="beat-controls-row">
+              <button id="beat-play-only-btn" type="button" class="studio-btn is-sm is-primary" title="Audition beats standalone (even with no chords)">▶ Drums Only</button>
+              <button id="beat-fill-now-btn" type="button" class="studio-btn is-sm is-cyan" title="Play or queue a 1-beat tom/snare turnaround fill">⚡ Trigger Fill</button>
+              <select id="drum-kit-select" class="studio-select" aria-label="Drum kit sound">
+                <option value="studio">Kit: Studio Acoustic</option>
+                <option value="tr808">Kit: 808 / Modern</option>
+                <option value="vintage">Kit: Vintage Tape</option>
+                <option value="brush">Kit: Dry Brush</option>
+              </select>
+              <label class="swing-control-wrap" title="Push 16th upbeats later into triplet pocket (0–65%)">
+                <span class="control-label">Swing</span>
+                <input id="swing-slider" class="bpm-slider" type="range" min="0" max="65" value="0" aria-label="Beat swing percentage" />
+                <span id="swing-readout" class="song-meta-text">0%</span>
+              </label>
+              <select id="fill-freq-select" class="studio-select" aria-label="Automatic drum fill frequency">
+                <option value="transitions">Fills: Seams</option>
+                <option value="every4">Fills: Every 4 Bars</option>
+                <option value="every2">Fills: Every 2 Bars</option>
+                <option value="off">Fills: Off</option>
+              </select>
+            </div>
+            <div class="beat-controls-row">
+              <div class="segmented-group" role="group" aria-label="Sequencer bank view">
+                <button id="beat-bank-all-btn" type="button" class="seg-btn is-active">All 16</button>
+                <button id="beat-bank-1-btn" type="button" class="seg-btn">Steps 1–8</button>
+                <button id="beat-bank-2-btn" type="button" class="seg-btn">Steps 9–16</button>
+              </div>
+              <button id="beat-load-preset-btn" type="button" class="studio-btn is-sm" title="Reload selected preset groove pattern">↺ Reset Pattern</button>
+              <button id="beat-pin-section-btn" type="button" class="studio-btn is-sm is-cyan" title="Save this custom beat, kit, and swing to the active song section only">Pin to Section</button>
+            </div>
+          </div>
+
+          <div class="arrangement-box beat-grid-scroll">
+            <div id="beat-symbol-legend" class="beat-symbol-legend" aria-label="Step sequencer symbol key">
+              <span class="beat-sym-item"><span class="beat-sym-pad is-off" aria-hidden="true"></span><span><strong>Blank</strong> = Off</span></span>
+              <span class="beat-sym-item"><span class="beat-sym-pad is-s1" aria-hidden="true">•</span><span><strong>• Normal</strong> (Kick / Snare / Closed Hat / Shaker)</span></span>
+              <span class="beat-sym-item"><span class="beat-sym-pad is-s2" aria-hidden="true">!</span><span><strong>! Accent</strong> (Loud Hit • <strong>Rimshot</strong> on Perc)</span></span>
+              <span class="beat-sym-item"><span class="beat-sym-pad is-s3" aria-hidden="true">O/★</span><span><strong>O</strong> = Open Hat • <strong>★</strong> = Alt (<strong>808 Sub</strong> / <strong>Clap</strong> / <strong>Clave</strong>)</span></span>
+              <span class="beat-sym-item"><code class="beat-sym-code">1 e &amp; a</code><span>= 16th-note subdivisions</span></span>
+            </div>
+            <div id="beat-step-status" class="beat-step-status" role="status" aria-live="polite">Tap or press Space on any pad to cycle: Off → • Normal → ! Accent → O / ★ Alt Sound</div>
+            <div id="beat-step-grid" class="beat-step-grid" role="group" aria-label="16-step drum sequencer"></div>
           </div>
         </div>
       </section>
     </main>
 
     <!-- Lower Studio Panel: Chord-Tone Piano Roll & Playable Keyboard -->
-    <section class="lower-melody-panel">
+    <section class="lower-melody-panel" aria-labelledby="melody-panel-heading">
       <div class="melody-header">
         <div class="melody-title-wrap">
-          <button id="melody-toggle-btn" type="button" class="studio-btn is-sm">▾ Melody Studio</button>
-          <span class="melody-heading">Chord-Aware Piano Roll &amp; Topline Synth</span>
+          <button id="melody-toggle-btn" type="button" class="studio-btn is-sm" aria-expanded="true" aria-controls="melody-body">▾ Melody Studio</button>
+          <h2 id="melody-panel-heading" class="melody-heading">Chord-Aware Piano Roll &amp; Topline Synth</h2>
           <div class="melody-legend">
             <span class="legend-item"><span class="legend-swatch" style="background: var(--gold);"></span>Chord Tone</span>
             <span class="legend-item"><span class="legend-swatch" style="background: var(--cyan);"></span>In-Key Scale</span>
@@ -298,24 +610,46 @@
         </div>
 
         <div class="melody-controls">
-          <button id="octave-down-btn" type="button" class="studio-btn is-sm">Oct -</button>
-          <span id="octave-readout" class="song-meta-text">C4–E5</span>
-          <button id="octave-up-btn" type="button" class="studio-btn is-sm">Oct +</button>
-          <button id="piano-size-btn" type="button" class="studio-btn is-sm" title="Toggle 1-Octave large touch keys vs 2-Octave keyboard">2 Oct</button>
-          <select id="melody-style-select" class="studio-select" aria-label="Melody generator style">
-            <option value="popHook">Pop Hook</option>
-            <option value="lyrical">Lyrical Verse</option>
-            <option value="arpeggio">Indie Arp</option>
-            <option value="soul">Soul R&amp;B</option>
-          </select>
-          <button id="spark-melody-btn" type="button" class="studio-btn is-sm is-primary">✦ Spark Melody</button>
-          <button id="mutate-melody-btn" type="button" class="studio-btn is-sm">Mutate</button>
-          <button id="clear-melody-btn" type="button" class="studio-btn is-sm is-ghost">Clear</button>
+          <div class="melody-ctrl-cluster">
+            <select id="melody-style-select" class="studio-select" aria-label="Melody generator style">
+              <option value="hitHook">Hit Hook (AA'BA)</option>
+              <option value="tresillo">Tresillo Pop (3-3-2)</option>
+              <option value="pedalAnthem">One-Note Pedal Hook</option>
+              <option value="callResponse">Call &amp; Response</option>
+              <option value="chorusLift">Pentatonic Chorus Lift</option>
+              <option value="lyrical">Lyrical Verse</option>
+              <option value="soul">Soul R&amp;B 9ths</option>
+              <option value="arpeggio">Indie 8th Ostinato</option>
+            </select>
+            <button id="spark-melody-btn" type="button" class="studio-btn is-sm is-primary">✦ Spark Melody</button>
+            <button id="clear-melody-btn" type="button" class="studio-btn is-sm is-danger" title="Clear all melody notes in active section (Undo restores)">✕ Clear Melody</button>
+          </div>
+          <div class="melody-ctrl-cluster is-scroll-x">
+            <button id="melody-rec-btn" type="button" class="studio-btn is-sm" title="Record live or step notes from keyboard or Mic onto the Piano Roll">● Rec</button>
+            <button id="mic-pitch-btn" type="button" class="studio-btn is-sm" title="Detect pitch live from microphone (hum/sing into Piano Roll when Rec is ON)">🎤 Mic</button>
+            <span id="mic-note-readout" class="mic-note-readout">Mic Off</span>
+            <button id="harmony-voice-btn" type="button" class="studio-btn is-sm" title="Add diatonic 3rd vocal harmony layer during playback &amp; export">+3rd Harmony</button>
+            <button id="syncopate-melody-btn" type="button" class="studio-btn is-sm" title="Push on-beat melody notes into modern 8th-note syncopation">Syncopate</button>
+            <button id="echo-motif-btn" type="button" class="studio-btn is-sm" title="Copy Bar 1 motif into Bar 3 snapped to Bar 3 harmony (AA'BA)">Echo 1→3</button>
+            <button id="snap-key-btn" type="button" class="studio-btn is-sm" title="Snap melody pitches cleanly into the active chord &amp; key">Snap Key</button>
+            <button id="mutate-melody-btn" type="button" class="studio-btn is-sm">Mutate</button>
+          </div>
+          <div class="melody-ctrl-cluster">
+            <button id="octave-down-btn" type="button" class="studio-btn is-sm" aria-label="Shift melody keyboard down 1 octave">Oct -</button>
+            <span id="octave-readout" class="song-meta-text">C4–E5</span>
+            <button id="octave-up-btn" type="button" class="studio-btn is-sm" aria-label="Shift melody keyboard up 1 octave">Oct +</button>
+            <button id="piano-size-btn" type="button" class="studio-btn is-sm" title="Toggle 1-Octave large touch keys vs 2-Octave keyboard">2 Oct</button>
+          </div>
         </div>
       </div>
 
       <div id="melody-body" class="melody-body">
-        <div id="melody-roll" class="roll-scroll"></div>
+        <div id="hook-dna-bar" class="hook-dna-bar"></div>
+        <div id="melody-bar-strip" class="melody-bar-strip">
+          <div id="melody-bar-tabs" class="melody-bar-tabs" role="tablist" aria-label="Piano Roll bar selector"></div>
+          <button id="clear-melody-bar-btn" type="button" class="studio-btn is-sm is-danger is-hidden" title="Clear melody notes in the selected bar only (Undo restores)">✕ Clear Bar</button>
+        </div>
+        <div id="melody-roll" class="roll-scroll" role="tabpanel" aria-label="Melody piano roll grid"></div>
         <div id="playable-piano" class="piano-stage-wrap"></div>
       </div>
     </section>
@@ -324,57 +658,63 @@
   <!-- Sticky Mobile Bottom Nav & Transport Bar (shown on <= 860px) -->
   <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile workspace navigation">
     <button id="mob-nav-wheel" type="button" class="mob-nav-btn is-active">
-      <span class="mob-nav-icon">◎</span>
+      <span class="mob-nav-icon" aria-hidden="true">◎</span>
       <span class="mob-nav-label">Wheel</span>
     </button>
     <button id="mob-nav-songs" type="button" class="mob-nav-btn">
-      <span class="mob-nav-icon">🎵</span>
+      <span class="mob-nav-icon" aria-hidden="true">🎵</span>
       <span class="mob-nav-label">Songs <span id="mob-songs-count" class="mob-badge">0</span></span>
     </button>
     <button id="mob-play-btn" type="button" class="mob-nav-btn is-play">
-      <span class="mob-nav-icon">▶</span>
+      <span class="mob-nav-icon" aria-hidden="true">▶</span>
       <span class="mob-nav-label">Play</span>
     </button>
     <button id="mob-nav-melody" type="button" class="mob-nav-btn">
-      <span class="mob-nav-icon">🎹</span>
+      <span class="mob-nav-icon" aria-hidden="true">🎹</span>
       <span class="mob-nav-label">Melody</span>
     </button>
     <button id="mob-nav-tools" type="button" class="mob-nav-btn">
-      <span class="mob-nav-icon">🎸</span>
+      <span class="mob-nav-icon" aria-hidden="true">🎸</span>
       <span class="mob-nav-label">Tools</span>
+    </button>
+    <button id="mob-nav-vault" type="button" class="mob-nav-btn">
+      <span class="mob-nav-icon" aria-hidden="true">★</span>
+      <span class="mob-nav-label">Vault</span>
     </button>
   </nav>
 
   <!-- Chord Spice / Reharmonize Popover -->
-  <div id="reharm-popover" class="reharm-popover" role="dialog" aria-label="Chord Spice and Reharmonization"></div>
+  <div id="reharm-popover" class="reharm-popover" role="dialog" aria-modal="true" aria-label="Chord Spice and Reharmonization"></div>
 
   <!-- Progression Recipes Modal -->
-  <dialog id="recipes-dialog" class="studio-dialog">
+  <dialog id="recipes-dialog" class="studio-dialog" aria-labelledby="recipes-dialog-title">
     <div class="voicing-box-title" style="margin-bottom: 10px;">
-      <span style="font-size: 15px; font-weight: 700;">Songwriting Progression Recipes (Current Key)</span>
+      <h2 id="recipes-dialog-title" class="dialog-title">Songwriting Progression Recipes (Current Key)</h2>
       <button id="close-recipes-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
     </div>
     <div id="recipes-list" class="recipes-list"></div>
   </dialog>
 
   <!-- Quick Studio Guide Modal -->
-  <dialog id="guide-dialog" class="studio-dialog">
+  <dialog id="guide-dialog" class="studio-dialog" aria-labelledby="guide-dialog-title">
     <div class="voicing-box-title" style="margin-bottom: 10px;">
-      <span style="font-size: 15px; font-weight: 700;">Orbital Fifths — Quick Songwriter Guide</span>
+      <h2 id="guide-dialog-title" class="dialog-title">Orbital Fifths — Quick Songwriter Guide</h2>
       <button id="close-guide-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
     </div>
     <div class="guide-body">
-      <p><strong>Circle of Fifths:</strong> Outer ring = <em>Major</em>, middle ring = <em>Relative Minor</em>, inner ring = <em>Diminished</em>. The golden window frames the 7 chords naturally in your current key.</p>
+      <p><strong>Circle of Fifths:</strong> Outer ring = <em>Major</em>, middle ring = <em>Relative Minor</em>, inner ring = <em>Diminished</em> (<code>°</code>). The golden window frames the 7 chords naturally in your current key.</p>
+      <p><strong>Plain-Language Cloud AI Director (<code>✨ Ask Cloud AI</code>):</strong> Type any plain-English instruction beneath the progression (e.g. <em>&ldquo;darker in D minor at 92 BPM with Rhodes and trap 808 beat&rdquo;</em>) to translate your request via Google Cloud Vertex AI into live key, chord, BPM, instrument, drum beat, and melody updates—always 1-click undoable.</p>
+      <p><strong>Beat Studio &amp; Notation Symbols:</strong> In <code>🥁 Beat Studio</code>, each step pad cycles <strong>Blank</strong> (Off) → <strong>•</strong> (Normal hit) → <strong>!</strong> (Accent / <strong>Rimshot</strong> on Perc) → <strong>O</strong> (Open Hi-Hat) or <strong>★</strong> (<strong>808 Sub</strong> Kick / Handclap / Clave), counted across 16th-note subdivisions (<code>1 e &amp; a</code>). On chords &amp; guitar: <strong>°</strong> = Diminished triad, <strong>2b/4b/8b</strong> = Beats per chord, <strong>✦</strong> = Chord Spice/Reharmonize, <strong>○ / ×</strong> = Open / Muted string.</p>
       <p><strong>Touch &amp; Mouse Controls:</strong> Tap any chord wedge to hear its tone and add it to your combo. <strong>Long-press</strong> on touchscreens (or <strong>Shift+Click / Right-Click</strong> on desktop) to audition without adding. Tap the outer key-signature bezel anytime to rotate keys.</p>
       <p><strong>Narrowing 9,505 Songs:</strong> Every chord pressed narrows matching hits from 1900s–2020s across both exact keys and transposed patterns. Tap any green <em>Where Hit Songs Go Next</em> chip to append the most common next chord.</p>
-      <p><strong>Keyboard Shortcuts:</strong> <code>Space</code> Play/Stop • <code>Ctrl+Z</code> / <code>Ctrl+Y</code> Undo/Redo • <code>Esc</code> Close or Clear • <code>A–L</code> / <code>W–P</code> Play lead synth keys.</p>
+      <p><strong>Keyboard Shortcuts:</strong> <code>Space</code> Play/Stop • <code>Ctrl+Z</code> / <code>Ctrl+Y</code> Undo/Redo • <code>Esc</code> Close dialog or tooltip • <code>A–L</code> / <code>W–P</code> Play lead synth keys.</p>
     </div>
   </dialog>
 
   <!-- Lead Sheet Modal -->
-  <dialog id="lead-sheet-dialog" class="studio-dialog">
+  <dialog id="lead-sheet-dialog" class="studio-dialog" aria-labelledby="lead-sheet-dialog-title">
     <div class="voicing-box-title" style="margin-bottom: 10px;">
-      <span style="font-size: 15px; font-weight: 700;">Songwriter Lead Sheet</span>
+      <h2 id="lead-sheet-dialog-title" class="dialog-title">Songwriter Lead Sheet</h2>
       <div class="header-actions">
         <button id="copy-lead-sheet-btn" type="button" class="studio-btn is-sm is-primary">Copy Text</button>
         <button id="print-lead-sheet-btn" type="button" class="studio-btn is-sm">Print</button>
@@ -384,6 +724,240 @@
     <pre id="lead-sheet-pre" class="lead-sheet-pre"></pre>
   </dialog>
 
+  <!-- Saved Projects, Progressions, Starred Hits & Cloud Vault Modal -->
+  <dialog id="projects-dialog" class="studio-dialog is-wide" aria-labelledby="projects-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 10px;">
+      <h2 id="projects-dialog-title" class="dialog-title">Songwriter Vault &amp; Google Cloud Sync</h2>
+      <div class="header-actions">
+        <button id="save-project-btn" type="button" class="studio-btn is-sm is-primary">+ Save Song</button>
+        <button id="export-json-btn" type="button" class="studio-btn is-sm">Export JSON</button>
+        <button id="import-json-btn" type="button" class="studio-btn is-sm">Import JSON</button>
+        <input id="import-json-input" type="file" accept=".json,application/json" style="display:none;" />
+        <button id="close-projects-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
+      </div>
+    </div>
+
+    <div class="vault-workspace-bar">
+      <span class="control-label">Cloud Workspace</span>
+      <input id="vault-workspace-input" class="quick-chord-input" type="text" value="default" placeholder="Workspace slug (e.g. default or myband)" aria-label="Cloud workspace name" />
+      <button id="vault-sync-now-btn" type="button" class="studio-btn is-sm is-cyan">↻ Sync Cloud</button>
+    </div>
+
+    <div class="vault-tabs" role="tablist" aria-label="Vault categories">
+      <button id="vault-tab-songs" type="button" class="intel-tab is-active" role="tab" aria-selected="true" aria-controls="vault-panel-songs">Saved Songs</button>
+      <button id="vault-tab-progs" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="vault-panel-progs">Saved Combos</button>
+      <button id="vault-tab-favs" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="vault-panel-favs">Starred Hits</button>
+      <button id="vault-tab-cloud" type="button" class="intel-tab" role="tab" aria-selected="false" aria-controls="vault-panel-cloud">Cloud API &amp; Billing</button>
+    </div>
+
+    <div id="vault-panel-songs" class="vault-panel is-active" role="tabpanel" aria-labelledby="vault-tab-songs">
+      <div id="projects-list" class="projects-list"></div>
+    </div>
+    <div id="vault-panel-progs" class="vault-panel" role="tabpanel" aria-labelledby="vault-tab-progs">
+      <div id="saved-progs-list" class="projects-list"></div>
+    </div>
+    <div id="vault-panel-favs" class="vault-panel" role="tabpanel" aria-labelledby="vault-tab-favs">
+      <div id="starred-songs-list" class="projects-list"></div>
+    </div>
+    <div id="vault-panel-cloud" class="vault-panel" role="tabpanel" aria-labelledby="vault-tab-cloud">
+      <div id="cloud-billing-panel" class="cloud-billing-panel"></div>
+    </div>
+  </dialog>
+
+  <!-- Studio Multi-Format Export Suite Modal -->
+  <dialog id="export-hub-dialog" class="studio-dialog is-wide" aria-labelledby="export-hub-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 10px;">
+      <h2 id="export-hub-dialog-title" class="dialog-title">Studio Multi-Format Export Suite (9 Formats)</h2>
+      <div class="header-actions">
+        <select id="export-scope-select" class="studio-select" aria-label="Export scope">
+          <option value="arrangement">Full Arrangement</option>
+          <option value="section">Active Section Only</option>
+        </select>
+        <button id="close-export-hub-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
+      </div>
+    </div>
+
+    <div class="export-grid">
+      <button id="hub-exp-midi-btn" type="button" class="export-card" data-preview="midi">
+        <span class="export-card-title">6-Track MIDI (.mid)</span>
+        <span class="export-card-sub">Markers + Chords + Bass + Lead + Harmony + GM Drums</span>
+      </button>
+      <button id="hub-exp-wav-btn" type="button" class="export-card" data-preview="wav">
+        <span class="export-card-title">Stereo Master (.wav)</span>
+        <span class="export-card-sub">44.1kHz studio render honoring stems</span>
+      </button>
+      <button id="hub-exp-stems-btn" type="button" class="export-card" data-preview="stems">
+        <span class="export-card-title">Isolated WAV Stems (4×)</span>
+        <span class="export-card-sub">Chords, Bass, Lead &amp; Drums WAVs</span>
+      </button>
+      <button id="hub-exp-chordpro-btn" type="button" class="export-card" data-preview="chordpro">
+        <span class="export-card-title">ChordPro (.cho)</span>
+        <span class="export-card-sub">OnSong / Ultimate Guitar chart</span>
+      </button>
+      <button id="hub-exp-abc-btn" type="button" class="export-card" data-preview="abc">
+        <span class="export-card-title">ABC Notation (.abc)</span>
+        <span class="export-card-sub">Lead sheet &amp; engraved melody score</span>
+      </button>
+      <button id="hub-exp-xml-btn" type="button" class="export-card" data-preview="musicxml">
+        <span class="export-card-title">MusicXML 4.0 (.musicxml)</span>
+        <span class="export-card-sub">MuseScore / Finale / Sibelius / Dorico</span>
+      </button>
+      <button id="hub-exp-tab-btn" type="button" class="export-card" data-preview="tab">
+        <span class="export-card-title">Guitar Tab (.tab.txt)</span>
+        <span class="export-card-sub">6-string ASCII tab with Virtual Capo</span>
+      </button>
+      <button id="hub-exp-leadsheet-btn" type="button" class="export-card" data-preview="leadsheet">
+        <span class="export-card-title">Printable Songbook / PDF</span>
+        <span class="export-card-sub">Lyrics, chords, Roman numerals &amp; capos</span>
+      </button>
+      <button id="hub-exp-md-btn" type="button" class="export-card" data-preview="markdown">
+        <span class="export-card-title">Markdown Session (.md)</span>
+        <span class="export-card-sub">Docs / Notion producer sheet</span>
+      </button>
+      <button id="hub-exp-json-btn" type="button" class="export-card" data-preview="json">
+        <span class="export-card-title">Lossless Project (.json)</span>
+        <span class="export-card-sub">Full multi-section session backup</span>
+      </button>
+    </div>
+
+    <div class="voicing-box-title" style="margin: 10px 0 6px;">
+      <span>Live Format Preview</span>
+      <button id="copy-export-preview-btn" type="button" class="studio-btn is-sm is-cyan is-active">Copy Preview</button>
+    </div>
+    <pre id="export-preview-pre" class="lead-sheet-pre" style="max-height: 220px;"></pre>
+  </dialog>
+
+  <!-- Cloud Vertex AI Co-Producer Modal -->
+  <dialog id="ai-cowrite-dialog" class="studio-dialog" aria-labelledby="ai-cowrite-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 10px;">
+      <h2 id="ai-cowrite-dialog-title" class="dialog-title">✨ Cloud AI Songwriter Co-Producer (Vertex AI)</h2>
+      <button id="close-ai-cowrite-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
+    </div>
+    <div class="ai-preset-row">
+      <button type="button" class="starter-chip ai-preset-chip" data-prompt="Soaring anthemic pop chorus lift">Pop Chorus Lift</button>
+      <button type="button" class="starter-chip ai-preset-chip" data-prompt="Late night Neo-Soul 9th &amp; 13th pocket">Neo-Soul Night</button>
+      <button type="button" class="starter-chip ai-preset-chip" data-prompt="Bittersweet indie nostalgic iv chord shift">Indie Heartbreak</button>
+      <button type="button" class="starter-chip ai-preset-chip" data-prompt="Moody dark cinematic minor bridge">Cinematic Dark</button>
+    </div>
+    <div class="quick-chord-bar" style="margin: 8px 0;">
+      <input id="ai-prompt-input" class="quick-chord-input" type="text" autofocus placeholder="Describe mood, genre, or lyric imagery (e.g. euphoric synthwave chorus in sunset drive)..." aria-label="AI co-writer prompt" />
+      <button id="ai-generate-btn" type="button" class="studio-btn is-sm is-primary">Generate</button>
+      <button id="ai-direct-modify-btn" type="button" class="studio-btn is-sm is-cyan" title="Directly modify current studio settings, chords, beat &amp; melody from this prompt">⚡ Direct Modify</button>
+    </div>
+    <div id="ai-result-box" class="arrangement-box" role="status" aria-live="polite" style="min-height: 110px;">
+      <span class="song-meta-text">Enter a vibe or pick a preset above. Uses Google Cloud Vertex AI (billed to project orbital-fifths-3590) with built-in theory fallback when offline.</span>
+    </div>
+    <div class="header-actions" style="justify-content: flex-end; margin-top: 10px;">
+      <button id="ai-apply-btn" type="button" class="studio-btn is-sm is-primary" disabled>Apply Chords, Beat &amp; Lyrics to Section</button>
+    </div>
+  </dialog>
+
+  <!-- Key Modulation & Pivot Chord Modal -->
+  <dialog id="modulate-dialog" class="studio-dialog" aria-labelledby="modulate-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 10px;">
+      <h2 id="modulate-dialog-title" class="dialog-title">Key Modulation &amp; Pivot Chord Portal</h2>
+      <button id="close-modulate-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
+    </div>
+    <div id="modulate-list" class="recipes-list"></div>
+  </dialog>
+
+  <!-- Copy Section To Modal -->
+  <dialog id="copy-section-dialog" class="studio-dialog" aria-labelledby="copy-section-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 10px;">
+      <h2 id="copy-section-dialog-title" class="dialog-title">Copy Active Section To...</h2>
+      <button id="close-copy-section-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;">
+      <input id="copy-lift-octave-chk" type="checkbox" />
+      <span>Also lift melody notes up +1 octave (great for Verse → Final Chorus!)</span>
+    </label>
+    <div id="copy-target-list" class="recipes-list"></div>
+  </dialog>
+
+  <!-- Precision Tempo, Pocket & Mix Modal -->
+  <dialog id="tempo-dialog" class="studio-dialog tempo-dialog" aria-labelledby="tempo-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 10px;">
+      <h2 id="tempo-dialog-title" class="dialog-title">⏱ Tempo, Pocket &amp; Mix</h2>
+      <button id="close-tempo-dialog-btn" type="button" class="studio-btn is-sm is-ghost">Done</button>
+    </div>
+
+    <div class="tempo-exact-row">
+      <button id="tempo-minus5-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Hold or tap for −5 BPM" aria-label="Decrease BPM by 5">−5</button>
+      <button id="tempo-minus1-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Hold or tap for −1 BPM" aria-label="Decrease BPM by 1">−1</button>
+      <input id="tempo-number-input" class="tempo-number-input" type="number" min="45" max="200" step="1" value="100" inputmode="numeric" autofocus aria-label="Exact BPM number" />
+      <button id="tempo-plus1-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Hold or tap for +1 BPM" aria-label="Increase BPM by 1">+1</button>
+      <button id="tempo-plus5-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Hold or tap for +5 BPM" aria-label="Increase BPM by 5">+5</button>
+    </div>
+
+    <input id="tempo-modal-slider" class="tempo-modal-slider" type="range" min="45" max="200" value="100" aria-label="Full-width BPM slider" />
+
+    <div class="tempo-tap-row">
+      <button id="tempo-tap-pad-btn" type="button" class="studio-btn is-cyan tempo-tap-pad">🥁 Tap Here With the Beat (Tap Tempo)</button>
+      <button id="tempo-half-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Halve BPM (clamped 45–200)" aria-label="Halve BPM">÷2</button>
+      <button id="tempo-double-btn" type="button" class="studio-btn is-sm mob-step-btn" title="Double BPM (clamped 45–200)" aria-label="Double BPM">×2</button>
+    </div>
+
+    <div class="control-label" style="margin-bottom: 5px;">Genre Tempo Presets</div>
+    <div id="tempo-presets-grid" class="tempo-presets-grid">
+      <button type="button" class="tempo-preset-chip" data-bpm="68"><span>68 BPM</span><span>Ballad</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="80"><span>80 BPM</span><span>Acoustic</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="88"><span>88 BPM</span><span>Boom-Bap</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="95"><span>95 BPM</span><span>R&amp;B / Dembow</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="104"><span>104 BPM</span><span>Indie</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="112"><span>112 BPM</span><span>Pop Pocket</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="120"><span>120 BPM</span><span>Anthem</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="126"><span>126 BPM</span><span>House</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="140"><span>140 BPM</span><span>Trap / 808</span></button>
+      <button type="button" class="tempo-preset-chip" data-bpm="168"><span>168 BPM</span><span>DnB / Punk</span></button>
+    </div>
+
+    <div class="tempo-sound-grid">
+      <label class="tempo-field">
+        <span class="control-label">Chord Style</span>
+        <select id="tempo-play-style-select" class="studio-select" aria-label="Modal chord play style"></select>
+      </label>
+      <label class="tempo-field">
+        <span class="control-label">Bass Feel</span>
+        <select id="tempo-bass-feel-select" class="studio-select" aria-label="Modal bass feel"></select>
+      </label>
+      <label class="tempo-field">
+        <span class="control-label">Drum Kit</span>
+        <select id="tempo-drum-kit-select" class="studio-select" aria-label="Modal drum kit"></select>
+      </label>
+      <label class="tempo-field">
+        <span class="control-label">Lead Voice</span>
+        <select id="tempo-lead-timbre-select" class="studio-select" aria-label="Modal lead timbre"></select>
+      </label>
+    </div>
+
+    <div class="tempo-sliders-grid">
+      <div class="tempo-slider-row">
+        <span class="control-label">Volume</span>
+        <input id="tempo-volume-slider" class="tempo-modal-slider" type="range" min="0" max="100" value="85" aria-label="Modal master volume" />
+        <span id="tempo-volume-val" class="song-meta-text">85%</span>
+      </div>
+      <div class="tempo-slider-row">
+        <span class="control-label">Swing</span>
+        <input id="tempo-swing-slider" class="tempo-modal-slider" type="range" min="0" max="65" value="0" aria-label="Swing pocket percentage" />
+        <span id="tempo-swing-val" class="song-meta-text">0%</span>
+      </div>
+      <div class="tempo-slider-row">
+        <span class="control-label">Space</span>
+        <input id="tempo-reverb-slider" class="tempo-modal-slider" type="range" min="0" max="100" value="28" aria-label="Space reverb mix" />
+        <span id="tempo-reverb-val" class="song-meta-text">28%</span>
+      </div>
+    </div>
+
+    <div class="control-label" style="margin: 6px 0 5px;">Active Tracks (Tap to Mute / Unmute)</div>
+    <div class="tempo-stems-row stem-mixer-group" role="group" aria-label="Modal active audio tracks">
+      <button id="tempo-mute-chords-btn" type="button" class="studio-btn is-sm is-cyan is-active">Chords</button>
+      <button id="tempo-mute-bass-btn" type="button" class="studio-btn is-sm is-cyan is-active">Bass</button>
+      <button id="tempo-mute-melody-btn" type="button" class="studio-btn is-sm is-cyan is-active">Lead</button>
+      <button id="tempo-mute-drums-btn" type="button" class="studio-btn is-sm is-cyan is-active">Drums</button>
+    </div>
+  </dialog>
+
   <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+  <div id="theory-tooltip" class="theory-tooltip" role="tooltip" aria-hidden="true"></div>
 </body>
 </html>

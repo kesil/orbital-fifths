@@ -10,10 +10,10 @@
   var CY = 380;
 
   var RINGS = {
-    bezel: { rIn: 342, rOut: 366 },
-    major: { rIn: 258, rOut: 336, labelR: 303, romanR: 277 },
-    minor: { rIn: 186, rOut: 252, labelR: 225, romanR: 201 },
-    dim: { rIn: 126, rOut: 180, labelR: 158, romanR: 138 }
+    bezel: { rIn: 342, rOut: 368 },
+    major: { rIn: 256, rOut: 336, labelR: 304, romanR: 274 },
+    minor: { rIn: 184, rOut: 252, labelR: 226, romanR: 199 },
+    dim: { rIn: 124, rOut: 180, labelR: 158, romanR: 136 }
   };
 
   function degToRad(deg) {
@@ -100,7 +100,17 @@
     return el;
   }
 
-  function createWheel(container, onWedgeActivate) {
+  function setTipAttrs(el, tip) {
+    if (!el || !tip) return;
+    if (tip.title) el.setAttribute('data-tip-title', tip.title);
+    if (tip.badge) el.setAttribute('data-tip-badge', tip.badge);
+    if (tip.tone) el.setAttribute('data-tip-tone', tip.tone);
+    if (tip.body) el.setAttribute('data-tip-body', tip.body);
+    if (tip.meta) el.setAttribute('data-tip-meta', tip.meta);
+    if (tip.hint) el.setAttribute('data-tip-hint', tip.hint);
+  }
+
+  function createWheel(container, onWedgeActivate, onBezelSelect) {
     container.innerHTML = '';
 
     var svg = svgEl('svg', {
@@ -117,6 +127,23 @@
     svgEl('stop', { offset: '0%', 'stop-color': '#182236' }, bgGrad);
     svgEl('stop', { offset: '75%', 'stop-color': '#0f1624' }, bgGrad);
     svgEl('stop', { offset: '100%', 'stop-color': '#090d16' }, bgGrad);
+
+    function addRingGrad(id, innerHex, outerHex) {
+      var g = svgEl('radialGradient', {
+        id: id,
+        gradientUnits: 'userSpaceOnUse',
+        cx: String(CX),
+        cy: String(CY),
+        r: '345'
+      }, defs);
+      svgEl('stop', { offset: '38%', 'stop-color': innerHex }, g);
+      svgEl('stop', { offset: '100%', 'stop-color': outerHex }, g);
+    }
+    addRingGrad('cof-grad-tonic', '#3d3118', '#231c10');
+    addRingGrad('cof-grad-subdom', '#18364a', '#0f202e');
+    addRingGrad('cof-grad-dom', '#3e1e2b', '#23111a');
+    addRingGrad('cof-grad-borrowed', '#251d3b', '#141124');
+    addRingGrad('cof-grad-playing', '#6d4d14', '#3b2a0b');
 
     var glowFilter = svgEl('filter', { id: 'cof-glow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
     svgEl('feGaussianBlur', { stdDeviation: '4', result: 'blur' }, glowFilter);
@@ -143,13 +170,22 @@
       class: 'cof-outer-aura'
     }, svg);
 
-    // Layer 1: Key signature outer bezel
+    // Layer 1: Key signature outer bezel (interactive key selector)
     var bezelLayer = svgEl('g', { class: 'cof-bezel-layer' }, svg);
     var bezelSlots = [];
     for (var b = 0; b < 12; b++) {
       var bCenter = -90 + b * 30;
       var slot = Theory.WHEEL_SLOTS[b];
-      var gB = svgEl('g', { class: 'cof-bezel-slot' }, bezelLayer);
+      var gB = svgEl('g', {
+        class: 'cof-bezel-slot',
+        tabindex: b === 0 ? '0' : '-1',
+        role: 'button',
+        'aria-label': 'Set key to ' + slot.major + ' (' + slot.keySig + ')'
+      }, bezelLayer);
+      svgEl('path', {
+        d: createAnnularSectorPath(CX, CY, 336, 376, bCenter - 14.55, bCenter + 14.55),
+        fill: 'transparent'
+      }, gB);
       svgEl('path', {
         d: createAnnularSectorPath(CX, CY, RINGS.bezel.rIn, RINGS.bezel.rOut, bCenter - 14.55, bCenter + 14.55),
         class: 'cof-bezel-arc'
@@ -163,6 +199,53 @@
         'dominant-baseline': 'central'
       }, gB);
       txtB.textContent = slot.keySig;
+
+      (function (slotIdx, bezelEl) {
+        var bTouch = null;
+        bezelEl.addEventListener('pointerdown', function (ev) {
+          if (ev.pointerType !== 'mouse') {
+            bTouch = { x: ev.clientX, y: ev.clientY, moved: false };
+            return;
+          }
+          if (ev.button !== 0) return;
+          ev.preventDefault();
+          bezelSlots.forEach(function (bs) {
+            bs.group.setAttribute('tabindex', bs.index === slotIdx ? '0' : '-1');
+          });
+          bezelEl.focus({ preventScroll: true });
+          if (onBezelSelect) onBezelSelect(slotIdx);
+        });
+        bezelEl.addEventListener('pointermove', function (ev) {
+          if (bTouch && Math.hypot(ev.clientX - bTouch.x, ev.clientY - bTouch.y) > 20) {
+            bTouch.moved = true;
+          }
+        });
+        bezelEl.addEventListener('pointerup', function (ev) {
+          if (ev.pointerType !== 'mouse' && bTouch) {
+            var moved = bTouch.moved;
+            bTouch = null;
+            if (!moved && onBezelSelect) onBezelSelect(slotIdx);
+          }
+        });
+        bezelEl.addEventListener('pointercancel', function () {
+          bTouch = null;
+        });
+        bezelEl.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (onBezelSelect) onBezelSelect(slotIdx);
+          } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            var nextB = (slotIdx + (ev.key === 'ArrowRight' ? 1 : 11)) % 12;
+            bezelEl.setAttribute('tabindex', '-1');
+            bezelSlots[nextB].group.setAttribute('tabindex', '0');
+            bezelSlots[nextB].group.focus();
+          }
+        });
+      })(b, gB);
+
       bezelSlots.push({ group: gB, text: txtB, index: b });
     }
 
@@ -189,7 +272,7 @@
           class: 'cof-wedge cof-ring-' + ringKey,
           'data-ring': ringKey,
           'data-index': String(i),
-          tabindex: '0',
+          tabindex: (ringKey === 'major' && i === 0) ? '0' : '-1',
           role: 'button',
           'aria-label': 'Chord wedge'
         }, wedgesLayer);
@@ -222,21 +305,83 @@
           'dominant-baseline': 'central'
         }, g);
 
-        // Bind low-latency pointerdown + keyboard accessibility
+        // Bind low-latency mouse pointerdown + scroll-safe touch/pen tap / 520ms long-press + keyboard
         (function (rKey, idx, groupEl) {
+          var touchState = null;
+
+          function triggerFlash() {
+            groupEl.classList.add('is-pressed');
+            setTimeout(function () {
+              groupEl.classList.remove('is-pressed');
+            }, 180);
+          }
+
           groupEl.addEventListener('pointerdown', function (ev) {
+            if (ev.pointerType !== 'mouse') {
+              // Allow vertical page scroll cleanly; differentiate tap vs drag vs 520ms long-press
+              var state = { x: ev.clientX, y: ev.clientY, moved: false, longPressed: false, timer: null };
+              state.timer = setTimeout(function () {
+                if (!state.moved && touchState === state) {
+                  state.longPressed = true;
+                  triggerFlash();
+                  onWedgeActivate(rKey, idx, { auditionOnly: true, isLongPress: true, event: ev });
+                }
+              }, 520);
+              touchState = state;
+              return;
+            }
             if (ev.button === 2) {
               ev.preventDefault();
+              triggerFlash();
               onWedgeActivate(rKey, idx, { auditionOnly: true, event: ev });
               return;
             }
             if (ev.button !== 0) return;
             ev.preventDefault();
-            groupEl.classList.add('is-pressed');
-            setTimeout(function () {
-              groupEl.classList.remove('is-pressed');
-            }, 180);
+            Object.keys(wedgeRefs).forEach(function (wk) {
+              if (wedgeRefs[wk] && wedgeRefs[wk].group) {
+                wedgeRefs[wk].group.setAttribute('tabindex', wk === (rKey + '-' + idx) ? '0' : '-1');
+              }
+            });
+            groupEl.focus({ preventScroll: true });
+            triggerFlash();
             onWedgeActivate(rKey, idx, { auditionOnly: ev.shiftKey, event: ev });
+          });
+
+          groupEl.addEventListener('pointermove', function (ev) {
+            if (!touchState || ev.pointerType === 'mouse') return;
+            if (Math.hypot(ev.clientX - touchState.x, ev.clientY - touchState.y) > 20) {
+              touchState.moved = true;
+              if (touchState.timer) {
+                clearTimeout(touchState.timer);
+                touchState.timer = null;
+              }
+            }
+          });
+
+          groupEl.addEventListener('pointerup', function (ev) {
+            if (!touchState || ev.pointerType === 'mouse') return;
+            var st = touchState;
+            touchState = null;
+            if (st.timer) {
+              clearTimeout(st.timer);
+              st.timer = null;
+            }
+            if (st.longPressed) {
+              if (Audio && Audio.ensureContext) Audio.ensureContext();
+              return;
+            }
+            if (!st.moved) {
+              triggerFlash();
+              onWedgeActivate(rKey, idx, { auditionOnly: false, event: ev });
+            }
+          });
+
+          groupEl.addEventListener('pointercancel', function () {
+            if (touchState && touchState.timer) {
+              clearTimeout(touchState.timer);
+            }
+            touchState = null;
           });
 
           groupEl.addEventListener('contextmenu', function (ev) {
@@ -246,11 +391,26 @@
           groupEl.addEventListener('keydown', function (ev) {
             if (ev.key === 'Enter' || ev.key === ' ') {
               ev.preventDefault();
-              groupEl.classList.add('is-pressed');
-              setTimeout(function () {
-                groupEl.classList.remove('is-pressed');
-              }, 180);
+              ev.stopPropagation();
+              triggerFlash();
               onWedgeActivate(rKey, idx, { auditionOnly: ev.shiftKey, event: ev });
+            } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+              ev.preventDefault();
+              ev.stopPropagation();
+              var ringsList = ['major', 'minor', 'dim'];
+              var curR = ringsList.indexOf(rKey);
+              var nxtR = curR;
+              var nxtIdx = idx;
+              if (ev.key === 'ArrowRight') nxtIdx = (idx + 1) % 12;
+              else if (ev.key === 'ArrowLeft') nxtIdx = (idx + 11) % 12;
+              else if (ev.key === 'ArrowDown') nxtR = Math.min(2, curR + 1);
+              else if (ev.key === 'ArrowUp') nxtR = Math.max(0, curR - 1);
+              var targetRef = wedgeRefs[ringsList[nxtR] + '-' + nxtIdx];
+              if (targetRef && targetRef.group) {
+                groupEl.setAttribute('tabindex', '-1');
+                targetRef.group.setAttribute('tabindex', '0');
+                targetRef.group.focus();
+              }
             }
           });
         })(ringKey, i, g);
@@ -270,6 +430,10 @@
 
     // Layer 3: Diatonic Harmonic Window Contour Overlay (non-pointer-blocking)
     var windowLayer = svgEl('g', { class: 'cof-window-layer', 'pointer-events': 'none' }, svg);
+    var harmonicWindowHalo = svgEl('path', {
+      d: createHarmonicWindowPath(0),
+      class: 'cof-harmonic-window-halo'
+    }, windowLayer);
     var harmonicWindowPath = svgEl('path', {
       d: createHarmonicWindowPath(0),
       class: 'cof-harmonic-window',
@@ -292,6 +456,12 @@
       class: 'cof-constellation-orbit'
     }, hubLayer);
 
+    var chordPolygon = svgEl('polygon', {
+      points: '',
+      class: 'cof-chord-polygon',
+      'pointer-events': 'none'
+    }, hubLayer);
+
     var constellationPathsLayer = svgEl('g', { class: 'cof-constellation-paths', 'pointer-events': 'none' }, hubLayer);
     var orbitalNodesLayer = svgEl('g', { class: 'cof-orbital-nodes', 'pointer-events': 'none' }, hubLayer);
 
@@ -307,9 +477,20 @@
       orbitalDots.push({ el: dot, pos: oPos });
     }
 
+    // Frosted center medallion shields hub typography from crossing polygon & constellation lines
+    svgEl('circle', {
+      cx: CX,
+      cy: CY,
+      r: 74,
+      fill: 'rgba(11, 15, 25, 0.86)',
+      stroke: 'rgba(148, 163, 184, 0.16)',
+      'stroke-width': '1',
+      'pointer-events': 'none'
+    }, hubLayer);
+
     var hubChordText = svgEl('text', {
       x: CX,
-      y: CY - 16,
+      y: CY - 14,
       class: 'cof-hub-chord',
       'text-anchor': 'middle',
       'dominant-baseline': 'central'
@@ -318,7 +499,7 @@
 
     var hubFunctionText = svgEl('text', {
       x: CX,
-      y: CY + 14,
+      y: CY + 22,
       class: 'cof-hub-function',
       'text-anchor': 'middle',
       'dominant-baseline': 'central'
@@ -327,21 +508,51 @@
 
     var hubNotesText = svgEl('text', {
       x: CX,
-      y: CY + 36,
+      y: CY + 48,
       class: 'cof-hub-notes',
       'text-anchor': 'middle',
       'dominant-baseline': 'central'
     }, hubLayer);
     hubNotesText.textContent = '';
 
+    var hubKeyGroup = svgEl('g', {
+      id: 'cof-hub-key',
+      class: 'cof-hub-key-group',
+      tabindex: '0',
+      role: 'button',
+      'aria-label': 'Active key signature and musical character'
+    }, hubLayer);
+    svgEl('rect', {
+      x: String(CX - 84),
+      y: String(CY - 64),
+      width: '168',
+      height: '24',
+      rx: '12',
+      fill: 'transparent'
+    }, hubKeyGroup);
     var hubKeyText = svgEl('text', {
       x: CX,
-      y: CY - 48,
+      y: CY - 52,
       class: 'cof-hub-key',
       'text-anchor': 'middle',
       'dominant-baseline': 'central'
-    }, hubLayer);
+    }, hubKeyGroup);
     hubKeyText.textContent = 'KEY OF C MAJOR';
+
+    function openKeyModulateModal() {
+      var modBtn = document.getElementById('modulate-btn');
+      if (modBtn) modBtn.click();
+    }
+    hubKeyGroup.addEventListener('click', function () {
+      openKeyModulateModal();
+    });
+    hubKeyGroup.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openKeyModulateModal();
+      }
+    });
 
     function update(state) {
       var analysis = state.wheelAnalysis;
@@ -351,15 +562,38 @@
       var nextSuggestions = state.nextSuggestions || [];
       var extMode = state.extMode || 'triad';
 
-      // Update key bezel active tonic marker
+      // Update key bezel active tonic marker + roving tabindex + generous theory tooltip
       var tonicIdx = Theory.getWheelIndexForPc(analysis.tonicPc);
       for (var b = 0; b < bezelSlots.length; b++) {
         bezelSlots[b].group.classList.toggle('is-key-center', b === analysis.kCenter);
         bezelSlots[b].group.classList.toggle('is-tonic-slot', b === tonicIdx);
+        bezelSlots[b].group.setAttribute('tabindex', b === tonicIdx ? '0' : '-1');
+        bezelSlots[b].group.setAttribute('aria-pressed', b === tonicIdx ? 'true' : 'false');
+        if (Theory.getBezelTheoryTooltip) {
+          setTipAttrs(bezelSlots[b].group, Theory.getBezelTheoryTooltip(b, analysis.tonicPc, analysis.modeKey));
+        }
       }
 
+      if (Theory.getKeyTheoryTooltip) {
+        setTipAttrs(hubKeyGroup, Theory.getKeyTheoryTooltip(analysis.tonicPc, analysis.modeKey));
+      }
+      var modeNameObj = (Theory.MODES && Theory.MODES[analysis.modeKey]) ? Theory.MODES[analysis.modeKey] : { name: 'Major' };
+      hubKeyGroup.setAttribute('aria-label', 'Active key: ' + analysis.tonicName + ' ' + modeNameObj.name + '. Activate to modulate or change key.');
+
+      // Center hub constellation & geometry tooltip
+      setTipAttrs(hubLayer, {
+        title: 'Center Hub • Constellation & Chord Polygon',
+        badge: 'Harmonic Geometry',
+        tone: 'gold',
+        body: 'Numbered dots trace your progression around the Circle of Fifths. The glowing inner polygon connects every pitch class inside the active chord (triangles = triads, 4+ sides = lush 7th/9th chords).',
+        meta: 'Gold Window = 7 in-key chords • Arrows = progression flow',
+        hint: 'Hover any colored chord wedge outside to inspect its harmonic role and next-move suggestions.'
+      });
+
       // Update harmonic window contour
-      harmonicWindowPath.setAttribute('d', createHarmonicWindowPath(analysis.kCenter));
+      var winD = createHarmonicWindowPath(analysis.kCenter);
+      harmonicWindowHalo.setAttribute('d', winD);
+      harmonicWindowPath.setAttribute('d', winD);
 
       // Map active chord & playing chord to wedge IDs
       var selectedWedge = activeChordObj ? Theory.findWedgeForChord(activeChordObj) : null;
@@ -381,11 +615,13 @@
 
       // Map top 3 next-chord suggestions
       var suggestionMap = {};
+      var sugObjMap = {};
       for (var s = 0; s < Math.min(3, nextSuggestions.length); s++) {
         var sug = nextSuggestions[s];
         var sw = Theory.findWedgeForChord({ rootPc: sug.rootPc, baseQuality: sug.baseQuality });
         if (sw) {
           suggestionMap[sw.ring + '-' + sw.index] = s + 1;
+          sugObjMap[sw.ring + '-' + sw.index] = sug;
         }
       }
 
@@ -401,9 +637,22 @@
           if (extChord) displaySymbol = extChord.normalizedSymbol;
         }
 
+        var sugRank = suggestionMap[wInfo.id] || 0;
         ref.labelText.textContent = displaySymbol;
         ref.romanText.textContent = wInfo.roman;
-        ref.group.setAttribute('aria-label', displaySymbol + ' (' + wInfo.roman + ', ' + wInfo.harmonicFunction + ')');
+        ref.group.setAttribute(
+          'aria-label',
+          displaySymbol + ' (' + wInfo.roman + ', ' +
+            (wInfo.isDiatonic ? 'in key, ' : 'chromatic, ') +
+            wInfo.harmonicFunction +
+            (sugRank > 0 ? ', suggested next #' + sugRank : '') +
+            (selectedId === wInfo.id ? ', selected' : '') +
+            ')'
+        );
+
+        if (Theory.getWedgeTheoryTooltip) {
+          setTipAttrs(ref.group, Theory.getWedgeTheoryTooltip(wInfo, displaySymbol, analysis, progressionChords, sugObjMap[wInfo.id]));
+        }
 
         ref.group.classList.toggle('is-diatonic', wInfo.isDiatonic);
         ref.group.classList.toggle('is-non-diatonic', !wInfo.isDiatonic);
@@ -415,8 +664,9 @@
         ref.group.classList.toggle('is-in-progression', Boolean(progWedgeMap[wInfo.id]));
         ref.group.classList.toggle('is-selected', selectedId === wInfo.id);
         ref.group.classList.toggle('is-playing', playingId === wInfo.id);
+        var defaultTabId = selectedId || ('major-' + tonicIdx);
+        ref.group.setAttribute('tabindex', wInfo.id === defaultTabId ? '0' : '-1');
 
-        var sugRank = suggestionMap[wInfo.id] || 0;
         ref.group.classList.toggle('is-suggested', sugRank > 0);
         ref.group.classList.toggle('is-suggested-top', sugRank === 1);
       }
@@ -458,6 +708,62 @@
         }, constellationPathsLayer);
       }
 
+      // Render crisp step number badges combining repeated steps (e.g. 1·5)
+      var nodeGroups = {};
+      var nodeOrder = [];
+      for (var np = 0; np < nodePoints.length; np++) {
+        var nItem = nodePoints[np];
+        var posKey = Math.round(nItem.pt.x) + ':' + Math.round(nItem.pt.y);
+        if (!nodeGroups[posKey]) {
+          nodeGroups[posKey] = { pt: nItem.pt, steps: [], isPlaying: false };
+          nodeOrder.push(posKey);
+        }
+        nodeGroups[posKey].steps.push(nItem.step);
+        if (playingChordIdx === nItem.step - 1) {
+          nodeGroups[posKey].isPlaying = true;
+        }
+      }
+      for (var ng = 0; ng < nodeOrder.length; ng++) {
+        var grp = nodeGroups[nodeOrder[ng]];
+        var badgeLabel = grp.steps.join('·');
+        var badgeR = badgeLabel.length > 2 ? 10.5 : 9;
+        svgEl('circle', {
+          cx: grp.pt.x.toFixed(1),
+          cy: grp.pt.y.toFixed(1),
+          r: String(badgeR),
+          class: 'cof-step-badge-bg' + (grp.isPlaying ? ' is-playing' : '')
+        }, constellationPathsLayer);
+        var stepTxt = svgEl('text', {
+          x: grp.pt.x.toFixed(1),
+          y: grp.pt.y.toFixed(1),
+          class: 'cof-step-badge-text',
+          'text-anchor': 'middle',
+          'dominant-baseline': 'central'
+        }, constellationPathsLayer);
+        stepTxt.textContent = badgeLabel;
+      }
+
+      // Inner geometric chord pitch-class polygon inside the hub
+      if (activeChordObj && activeChordObj.chordTonePcs && activeChordObj.chordTonePcs.length >= 2) {
+        var polyItems = [];
+        var seenPolyIdx = {};
+        for (var ct = 0; ct < activeChordObj.chordTonePcs.length; ct++) {
+          var sIdx = Theory.getWheelIndexForPc(activeChordObj.chordTonePcs[ct]);
+          if (seenPolyIdx[sIdx]) continue;
+          seenPolyIdx[sIdx] = true;
+          polyItems.push({ slotIdx: sIdx, pt: polar(CX, CY, 96, -90 + sIdx * 30) });
+        }
+        polyItems.sort(function (a, b) { return a.slotIdx - b.slotIdx; });
+        var ptsStr = polyItems.map(function (it) {
+          return it.pt.x.toFixed(1) + ',' + it.pt.y.toFixed(1);
+        }).join(' ');
+        chordPolygon.setAttribute('points', ptsStr);
+        chordPolygon.classList.add('is-active');
+      } else {
+        chordPolygon.setAttribute('points', '');
+        chordPolygon.classList.remove('is-active');
+      }
+
       // Center Hub readout
       var modeObj = Theory.MODES[analysis.modeKey] || Theory.MODES.major;
       hubKeyText.textContent = 'KEY: ' + analysis.tonicName.toUpperCase() + ' ' + modeObj.shortName.toUpperCase();
@@ -478,10 +784,12 @@
         var prettyFunc = funcLabel.charAt(0).toUpperCase() + funcLabel.slice(1);
 
         hubChordText.textContent = activeChordObj.symbol;
+        hubChordText.setAttribute('font-size', activeChordObj.symbol.length >= 6 ? '24' : '30');
         hubFunctionText.textContent = romanStr + ' • ' + prettyFunc;
         hubNotesText.textContent = activeChordObj.noteNames.join('  •  ');
       } else {
         hubChordText.textContent = analysis.tonicName + (analysis.modeKey === 'minor' ? 'm' : '');
+        hubChordText.setAttribute('font-size', '26');
         hubFunctionText.textContent = 'Tap any chord to hear';
         hubNotesText.textContent = 'Build combos to match hits';
       }

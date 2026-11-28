@@ -1,0 +1,16 @@
+{
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "editor.tabSize": 2,
+  "[python]": {
+    "editor.tabSize": 4
+  },
+  "files.watcherExclude": {
+    "**/__pycache__/**": true,
+    "**/.vault_data/**": true
+  },
+  "search.exclude": {
+    "**/__pycache__": true,
+    "**/.vault_data": true
+  }
+}

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbital-fifths"
+version = "1.15.0"
+description = "Interactive Circle of Fifths Songwriter, Beat & Melody Studio (WebAudio, 9,505 Hit Songs, Guitar Coach & Vertex AI Director)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "kesil", email = "luke@kesil.com" }
+]
+keywords = ["music-theory", "circle-of-fifths", "webaudio", "songwriting", "midi", "guitar"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Web Environment",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Multimedia :: Sound/Audio",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://orbital-fifths-710006479814.us-central1.run.app"
+Demo = "https://kesil.github.io/orbital-fifths/"
+Repository = "https://github.com/kesil/orbital-fifths"
+
+[project.scripts]
+orbital-fifths = "server:main"

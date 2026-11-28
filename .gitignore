@@ -1,4 +1,12 @@
 __pycache__/
 *.py[cod]
+.vault_data/
+.env
+.env.*
+!.env.example
+.venv/
+venv/
 .DS_Store
 Thumbs.db
+*.tmp
+*.log
