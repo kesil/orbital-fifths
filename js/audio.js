@@ -17,6 +17,8 @@
 
   var activeSingleChordVoices = [];
   var activeLoopVoices = [];
+  var activeLeadVoices = [];
+  var leadVoicesMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   var noiseCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   var clipCurveCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   var openHatStateMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
@@ -543,17 +545,24 @@
     if (!ctx || !list || list.length === 0) return;
     for (var i = 0; i < list.length; i++) {
       var v = list[i];
-      if (v.endTime && v.endTime <= now) continue;
+      if (!v || (v.endTime && v.endTime <= now)) continue;
+      if (v.chokedAt && v.chokedAt <= now + 0.03) continue;
       try {
-        v.gain.gain.cancelScheduledValues(now);
+        var rawCur = Number(v.gain.gain.value) || 0.0001;
         if (v.startTime && v.startTime > now) {
+          v.gain.gain.cancelScheduledValues(now);
           v.gain.gain.setValueAtTime(0.0001, now);
           for (var j = 0; j < v.stops.length; j++) {
             v.stops[j].stop(v.startTime);
           }
         } else {
-          var safeCur = Math.max(0.0001, Math.min(0.35, Number(v.gain.gain.value) || 0.0001));
-          v.gain.gain.setValueAtTime(safeCur, now);
+          if (typeof v.gain.gain.cancelAndHoldAtTime === 'function') {
+            v.gain.gain.cancelAndHoldAtTime(now);
+          } else {
+            var safeCur = Math.max(0.0001, Math.min(0.35, rawCur));
+            v.gain.gain.cancelScheduledValues(now);
+            v.gain.gain.setValueAtTime(safeCur, now);
+          }
           v.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
           for (var k = 0; k < v.stops.length; k++) {
             v.stops[k].stop(now + 0.08);
@@ -569,6 +578,7 @@
   function releaseActiveSingleVoices(now) {
     fadeOutVoiceList(activeSingleChordVoices, now);
     fadeOutVoiceList(activeLoopVoices, now);
+    fadeOutVoiceList(activeLeadVoices, now);
   }
 
   function attachVoiceDisconnect(stops, voiceGain, sendGain) {
@@ -1232,9 +1242,50 @@
 
     function trackMelStops(mStops, mEndSec) {
       attachVoiceDisconnect(mStops, vGain, mWet);
-      if (audioCtx === ctx && mStops && mStops.length) {
-        pruneExpiredVoices(activeLoopVoices, audioCtx.currentTime || 0);
-        activeLoopVoices.push({ gain: vGain, stops: mStops, startTime: startTime, endTime: mEndSec });
+      if (mStops && mStops.length) {
+        var ctxLeadList = null;
+        if (audioCtx === ctx) {
+          ctxLeadList = activeLeadVoices;
+        } else if (leadVoicesMap) {
+          ctxLeadList = leadVoicesMap.get(audioCtx);
+          if (!ctxLeadList) {
+            ctxLeadList = [];
+            leadVoicesMap.set(audioCtx, ctxLeadList);
+          }
+        }
+        if (ctxLeadList) {
+          // Legato choke: release earlier lead voices before triggering a new melodic note while keeping simultaneous +3rd harmony voices intact
+          for (var lvIdx = ctxLeadList.length - 1; lvIdx >= 0; lvIdx--) {
+            var lv = ctxLeadList[lvIdx];
+            if (!lv || lv.endTime <= startTime - 0.01) {
+              ctxLeadList.splice(lvIdx, 1);
+              continue;
+            }
+            if (lv.startTime < startTime - 0.025 && lv.endTime > startTime + 0.01) {
+              lv.chokedAt = startTime;
+              try {
+                if (typeof lv.gain.gain.cancelAndHoldAtTime === 'function') {
+                  lv.gain.gain.cancelAndHoldAtTime(startTime);
+                } else {
+                  var safeLv = Math.max(0.0001, Math.min(0.28, Number(lv.gain.gain.value) || 0.12));
+                  lv.gain.gain.cancelScheduledValues(startTime);
+                  lv.gain.gain.setValueAtTime(safeLv, startTime);
+                }
+                lv.gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.025);
+                for (var sIdx = 0; sIdx < lv.stops.length; sIdx++) {
+                  lv.stops[sIdx].stop(startTime + 0.03);
+                }
+              } catch (e) {}
+              ctxLeadList.splice(lvIdx, 1);
+            }
+          }
+          var melEntry = { gain: vGain, stops: mStops, startTime: startTime, endTime: mEndSec, chokedAt: 0 };
+          ctxLeadList.push(melEntry);
+          if (audioCtx === ctx) {
+            pruneExpiredVoices(activeLoopVoices, audioCtx.currentTime || 0);
+            activeLoopVoices.push(melEntry);
+          }
+        }
       }
     }
 
@@ -1318,7 +1369,7 @@
       vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + mEnd);
       mCar.start(startTime); mBar.start(startTime);
       mCar.stop(startTime + mEnd + 0.04); mBar.stop(startTime + 0.06);
-      trackMelStops([mCar, mBar], startTime + mEnd + 0.06);
+      trackMelStops([mCar], startTime + mEnd + 0.06);
       return;
     }
 
@@ -1357,9 +1408,9 @@
       carrier.type = 'sine';
       carrier.frequency.setValueAtTime(freq, startTime);
       mod.type = 'sine';
-      mod.frequency.setValueAtTime(freq * 3, startTime);
-      modGain.gain.setValueAtTime(freq * 2.2 * vel, startTime);
-      modGain.gain.exponentialRampToValueAtTime(1, startTime + Math.min(0.28, duration * 0.7));
+      mod.frequency.setValueAtTime(freq * 2, startTime);
+      modGain.gain.setValueAtTime(freq * 1.15 * vel, startTime);
+      modGain.gain.exponentialRampToValueAtTime(1, startTime + Math.min(0.24, duration * 0.65));
       mod.connect(modGain);
       modGain.connect(carrier.frequency);
       carrier.connect(vGain);

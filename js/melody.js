@@ -96,26 +96,122 @@
     return pick;
   }
 
+  function buildLocalScalePcs(chordObj, scalePcs, modeKey) {
+    var base = Array.isArray(scalePcs) ? scalePcs.slice() : [0, 2, 4, 5, 7, 9, 11];
+    if (!chordObj || !Array.isArray(chordObj.chordTonePcs) || chordObj.chordTonePcs.length === 0) {
+      return base;
+    }
+    var cTones = chordObj.chordTonePcs;
+    for (var i = 0; i < cTones.length; i++) {
+      var ct = Theory.mod12(cTones[i]);
+      if (base.indexOf(ct) !== -1) continue;
+      var replacedIdx = -1;
+      // Pass 1: replace a chromatic neighbor that already clashes with the chord (e.g. A -> Ab on Fm, B -> Bb on C7)
+      for (var j = 0; j < base.length; j++) {
+        var cur = base[j];
+        if (cTones.indexOf(cur) !== -1) continue;
+        if ((Theory.mod12(cur - ct) === 1 || Theory.mod12(ct - cur) === 1) && !isSafeTensionForChord(cur, chordObj, modeKey)) {
+          replacedIdx = j;
+          break;
+        }
+      }
+      // Pass 2: fallback to any non-chord +/-1 semitone neighbor
+      if (replacedIdx === -1) {
+        for (var j2 = 0; j2 < base.length; j2++) {
+          var cur2 = base[j2];
+          if (cTones.indexOf(cur2) !== -1) continue;
+          if (Theory.mod12(cur2 - ct) === 1 || Theory.mod12(ct - cur2) === 1) {
+            replacedIdx = j2;
+            break;
+          }
+        }
+      }
+      if (replacedIdx !== -1) base[replacedIdx] = ct;
+      else base.push(ct);
+    }
+    return base;
+  }
+
+  function isSafeTensionForChord(pc, chordObj, modeKey) {
+    var p = Theory.mod12(pc);
+    if (!chordObj || !Array.isArray(chordObj.chordTonePcs) || chordObj.chordTonePcs.length === 0) {
+      return true;
+    }
+    var tones = chordObj.chordTonePcs;
+    if (tones.indexOf(p) !== -1) return true;
+
+    // Avoid harsh minor-2nd / b9 rub a semitone above any active chord tone
+    for (var i = 0; i < tones.length; i++) {
+      if (Theory.mod12(p - tones[i]) === 1) return false;
+    }
+    // Suspended 4th chords omit the 3rd cleanly; avoid m3/M3 clashing against the sus4
+    if (chordObj.ext === 'sus4' || chordObj.ext === '7sus4') {
+      if (p === Theory.mod12(chordObj.rootPc + 3) || p === Theory.mod12(chordObj.rootPc + 4)) return false;
+    } else if (chordObj.ext !== '5') {
+      // Avoid split-3rd clash (minor 3rd over major triad, or major 3rd over minor/dim triad)
+      if (chordObj.baseQuality === 'maj' && p === Theory.mod12(chordObj.rootPc + 3)) return false;
+      if ((chordObj.baseQuality === 'min' || chordObj.baseQuality === 'dim') && p === Theory.mod12(chordObj.rootPc + 4)) return false;
+    }
+    // Avoid major-7th clash on minor, diminished, or dominant-7th chords
+    var hasDom7 = tones.indexOf(Theory.mod12(chordObj.rootPc + 10)) !== -1;
+    if ((chordObj.baseQuality === 'min' || chordObj.baseQuality === 'dim' || hasDom7) && p === Theory.mod12(chordObj.rootPc + 11)) {
+      return false;
+    }
+    // Avoid exposed #11 tritone outside Lydian mode
+    if (modeKey !== 'lydian' && p === Theory.mod12(chordObj.rootPc + 6)) return false;
+    return true;
+  }
+
   function getCandidatePitchesForStep(chordObj, scalePcs, lowMidi, highMidi, tonicPc, modeKey) {
-    var chordPcs = chordObj ? chordObj.chordTonePcs : scalePcs;
+    var chordPcs = (chordObj && chordObj.chordTonePcs && chordObj.chordTonePcs.length) ? chordObj.chordTonePcs : scalePcs;
+    var localScalePcs = buildLocalScalePcs(chordObj, scalePcs, modeKey);
     var isMinorFlavor = modeKey === 'minor' || modeKey === 'dorian' || modeKey === 'phrygian';
     var pentIntervals = isMinorFlavor ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9];
-    var pentPcs = pentIntervals.map(function (iv) { return Theory.mod12((tonicPc || 0) + iv); });
+    var keyPentPcs = pentIntervals.map(function (iv) { return Theory.mod12((tonicPc || 0) + iv); });
+    var rawPentSet = {};
+    for (var kp = 0; kp < keyPentPcs.length; kp++) {
+      if (localScalePcs.indexOf(keyPentPcs[kp]) !== -1) {
+        rawPentSet[keyPentPcs[kp]] = true;
+      }
+    }
+    for (var cp = 0; cp < chordPcs.length; cp++) {
+      rawPentSet[Theory.mod12(chordPcs[cp])] = true;
+    }
 
     var chordMidis = [];
     var pentMidis = [];
     var scaleMidis = [];
     for (var m = lowMidi; m <= highMidi; m++) {
       var pc = Theory.mod12(m);
-      if (chordPcs.indexOf(pc) !== -1) chordMidis.push(m);
-      if (pentPcs.indexOf(pc) !== -1) pentMidis.push(m);
-      if (scalePcs.indexOf(pc) !== -1) scaleMidis.push(m);
+      var inChord = chordPcs.indexOf(pc) !== -1;
+      var safeForChord = isSafeTensionForChord(pc, chordObj, modeKey);
+      if (inChord) chordMidis.push(m);
+      if (rawPentSet[pc] && safeForChord) pentMidis.push(m);
+      if (localScalePcs.indexOf(pc) !== -1 && safeForChord) scaleMidis.push(m);
     }
+    var safeChordMidis = chordMidis.length ? chordMidis : (scaleMidis.length ? scaleMidis : [lowMidi + 7]);
     return {
-      chordMidis: chordMidis.length ? chordMidis : (scaleMidis.length ? scaleMidis : [lowMidi + 4]),
-      pentMidis: pentMidis.length ? pentMidis : (scaleMidis.length ? scaleMidis : [lowMidi + 4]),
-      scaleMidis: scaleMidis.length ? scaleMidis : [lowMidi + 4, lowMidi + 7]
+      chordMidis: safeChordMidis,
+      pentMidis: pentMidis.length ? pentMidis : safeChordMidis,
+      scaleMidis: scaleMidis.length ? scaleMidis : safeChordMidis
     };
+  }
+
+  function pickCadenceMidi(lastChord, info, tonicPc, targetMidi, lowMidi, highMidi) {
+    var tPc = Theory.mod12(tonicPc || 0);
+    if (lastChord && lastChord.chordTonePcs && lastChord.chordTonePcs.indexOf(tPc) !== -1) {
+      var hasTonicInRange = false;
+      for (var m = lowMidi; m <= highMidi; m++) {
+        if (Theory.mod12(m) === tPc) {
+          hasTonicInRange = true;
+          break;
+        }
+      }
+      if (hasTonicInRange) {
+        return closestMidiWithPc(tPc, targetMidi, lowMidi, highMidi);
+      }
+    }
+    return pickClosestInPool(info && info.chordMidis ? info.chordMidis : [targetMidi], targetMidi);
   }
 
   function normalizeSectionMelody(sec) {
@@ -191,8 +287,8 @@
     return out;
   }
 
-  function generateMelody(style, chords, keyInfo, octaveShift, chordBeats) {
-    var resultNotes = generateMelodyCore(style, chords, keyInfo, octaveShift);
+  function generateMelody(style, chords, keyInfo, octaveShift, chordBeats, variationSeed) {
+    var resultNotes = generateMelodyCore(style, chords, keyInfo, octaveShift, variationSeed);
     if (chordBeats && chords && chords.length > 0 && chordBeats.some(function (b) { return b && b !== 4; })) {
       var bounds = getRangeBounds(octaveShift);
       var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
@@ -202,7 +298,8 @@
     return resultNotes;
   }
 
-  function generateMelodyCore(style, chords, keyInfo, octaveShift) {
+  function generateMelodyCore(style, chords, keyInfo, octaveShift, variationSeed) {
+    var seed = Math.max(0, Math.floor(Number(variationSeed) || 0));
     var bounds = getRangeBounds(octaveShift);
     var lowMidi = bounds.lowMidi;
     var highMidi = bounds.highMidi;
@@ -222,13 +319,27 @@
     }
 
     var notes = [];
-    var prevMidi = closestMidiWithPc(tonicPc + 4, lowMidi + 7, lowMidi, highMidi);
+    var bar0Info = getCandidatePitchesForStep(activeChords[0], scalePcs, lowMidi, highMidi, tonicPc, modeKey);
+    var prevMidi = pickClosestInPool(bar0Info.chordMidis, lowMidi + 9);
 
     if (style === 'arpeggio') {
+      var arpPats = [
+        [0, 1, 2, -1, 2, 1, 0, 2],
+        [0, 2, 1, -1, 2, 0, 1, 2],
+        [1, 0, 2, -1, 1, 2, 0, 1]
+      ];
+      var pat = arpPats[seed % arpPats.length];
       for (var bar = 0; bar < numBars; bar++) {
-        var cands = getCandidatePitchesForStep(activeChords[bar], scalePcs, lowMidi, highMidi, tonicPc, modeKey).chordMidis;
-        var add9 = closestMidiWithPc(activeChords[bar].rootPc + 2, cands[0] + 2, lowMidi, highMidi);
-        var pat = [0, 1, 2, -1, 2, 1, 0, 2];
+        var arpCh = activeChords[bar];
+        var arpInfo = getCandidatePitchesForStep(arpCh, scalePcs, lowMidi, highMidi, tonicPc, modeKey);
+        var upperCands = arpInfo.chordMidis.filter(function (m) { return m >= lowMidi + 4; });
+        var cands = upperCands.length >= 2 ? upperCands : arpInfo.chordMidis;
+        var add9Pc = Theory.mod12(arpCh.rootPc + 2);
+        var add9Safe = isSafeTensionForChord(add9Pc, arpCh, modeKey) && arpInfo.scaleMidis.some(function (m) { return Theory.mod12(m) === add9Pc; });
+        var add9Target = (cands[2] || cands[1] || cands[0] || lowMidi + 7) + 2;
+        var add9 = add9Safe
+          ? closestMidiWithPc(add9Pc, add9Target, lowMidi, highMidi)
+          : pickClosestInPool(arpInfo.pentMidis.filter(function (m) { return m !== cands[0]; }), add9Target);
         for (var s = 0; s < 8; s++) {
           var pitch = pat[s] === -1 ? add9 : cands[pat[s] % cands.length];
           notes.push({ step: bar * 8 + s, midi: pitch, len: 1, vel: (s % 2 === 0) ? 0.88 : 0.72 });
@@ -238,24 +349,30 @@
     }
 
     if (style === 'lyrical') {
-      var lowMid = lowMidi + 2;
-      var midCeiling = Math.min(highMidi - 3, lowMidi + 11);
-      prevMidi = closestMidiWithPc(tonicPc + 4, lowMid + 3, lowMidi, midCeiling);
+      var lowMid = lowMidi + 4;
+      var midCeiling = highMidi - 1;
+      var l0Info = getCandidatePitchesForStep(activeChords[0], scalePcs, lowMid, midCeiling, tonicPc, modeKey);
+      prevMidi = pickClosestInPool(l0Info.chordMidis, lowMidi + 9 + (seed % 3));
       for (var lb = 0; lb < numBars; lb++) {
-        var lInfo = getCandidatePitchesForStep(activeChords[lb], scalePcs, lowMidi, midCeiling, tonicPc, modeKey);
-        var stepPattern = lb % 2 === 0 ? [0, 2, 3, 5] : [0, 2, 4];
+        var lInfo = getCandidatePitchesForStep(activeChords[lb], scalePcs, lowMid, midCeiling, tonicPc, modeKey);
+        var stepPattern = lb % 2 === 0
+          ? (seed % 2 === 1 ? [0, 2, 4, 6] : [0, 2, 3, 5])
+          : [0, 2, 4];
         for (var idx = 0; idx < stepPattern.length; idx++) {
           var st = stepPattern[idx];
-          var pool = st === 0 ? lInfo.chordMidis : lInfo.scaleMidis;
+          var pool = (st === 0 || st === 4) ? lInfo.chordMidis : lInfo.scaleMidis;
           var chosen = pool[0];
           var bestScore = 999;
           for (var p = 0; p < pool.length; p++) {
             var diff = Math.abs(pool[p] - prevMidi);
-            var penalty = diff === 0 ? 3.2 : (diff <= 3 ? diff : diff * 1.9);
+            var penalty = diff === 0 ? 2.2 : (diff <= 3 ? diff : diff * 1.9);
             if (penalty < bestScore) {
               bestScore = penalty;
               chosen = pool[p];
             }
+          }
+          if (lb === numBars - 1 && idx === stepPattern.length - 1) {
+            chosen = pickCadenceMidi(activeChords[lb], lInfo, tonicPc, chosen, lowMid, midCeiling);
           }
           var nextOff = (idx === stepPattern.length - 1) ? 7 : stepPattern[idx + 1];
           var dur = Math.max(1, Math.min(4, nextOff - st));
@@ -267,16 +384,37 @@
     }
 
     if (style === 'soul') {
+      var soulAnchor = lowMidi + 10 + ((seed % 3) - 1) * 2;
       for (var sb = 0; sb < numBars; sb++) {
         var ch = activeChords[sb];
         var sInfo = getCandidatePitchesForStep(ch, scalePcs, lowMidi, highMidi, tonicPc, modeKey);
-        var hasMaj7 = ch.ext === 'maj7' || ch.ext === 'maj9' || ch.ext === 'mmaj7' || (ch.intervals && ch.intervals.indexOf(11) !== -1);
-        var seventhPc = Theory.mod12(ch.rootPc + (hasMaj7 ? 11 : 10));
-        var ninthPc = Theory.mod12(ch.rootPc + 14);
-        var cTone = pickClosestInPool(sInfo.chordMidis, lowMidi + 9);
-        var ninthMidi = closestMidiWithPc(ninthPc, cTone + 2, lowMidi, highMidi);
-        var seventhMidi = closestMidiWithPc(seventhPc, cTone - 2, lowMidi, highMidi);
-        var turnStep = pickClosestInPool(sInfo.pentMidis, cTone + 2);
+        var cTone = pickClosestInPool(sInfo.chordMidis, sb === 0 ? soulAnchor : prevMidi);
+        var ninthPc = Theory.mod12(ch.rootPc + 2);
+        var ninthSafe = sInfo.scaleMidis.some(function (m) { return Theory.mod12(m) === ninthPc; });
+        var ninthMidi = ninthSafe
+          ? closestMidiWithPc(ninthPc, cTone + 2, lowMidi, highMidi)
+          : pickClosestInPool(sInfo.pentMidis, cTone + 2);
+
+        var hasMaj7Ch = ch.chordTonePcs && ch.chordTonePcs.indexOf(Theory.mod12(ch.rootPc + 11)) !== -1;
+        var hasDom7Ch = ch.chordTonePcs && ch.chordTonePcs.indexOf(Theory.mod12(ch.rootPc + 10)) !== -1;
+        var sixthPc = Theory.mod12(ch.rootPc + 9);
+        var min7Pc = Theory.mod12(ch.rootPc + 10);
+        var seventhMidi;
+        if (hasMaj7Ch) {
+          seventhMidi = closestMidiWithPc(ch.rootPc + 11, cTone - 1, lowMidi, highMidi);
+        } else if (hasDom7Ch) {
+          seventhMidi = closestMidiWithPc(min7Pc, cTone - 2, lowMidi, highMidi);
+        } else if (ch.baseQuality === 'maj' && sInfo.scaleMidis.some(function (m) { return Theory.mod12(m) === sixthPc; })) {
+          seventhMidi = closestMidiWithPc(sixthPc, cTone - 2, lowMidi, highMidi);
+        } else if (ch.baseQuality === 'min' && sInfo.scaleMidis.some(function (m) { return Theory.mod12(m) === min7Pc; })) {
+          seventhMidi = closestMidiWithPc(min7Pc, cTone - 2, lowMidi, highMidi);
+        } else {
+          seventhMidi = pickClosestInPool(sInfo.chordMidis, cTone - 2);
+        }
+
+        var turnStep = sb === numBars - 1
+          ? pickCadenceMidi(ch, sInfo, tonicPc, cTone, lowMidi, highMidi)
+          : pickClosestInPool(sInfo.pentMidis, cTone + 2);
         var slots = sb % 2 === 0
           ? [
               { offset: 0, midi: cTone, len: 2, vel: 0.88 },
@@ -298,18 +436,26 @@
     }
 
     if (style === 'tresillo') {
-      // Classic 3-3-2 eighth-note pop bounce (0, 3, 6) + 9th tensions
-      var trefBase = lowMidi + 9;
+      // Classic 3-3-2 eighth-note pop bounce (0, 3, 6) grounded cleanly to each bar's chord
+      var trefBase = lowMidi + 10 + (seed % 3);
       for (var tb = 0; tb < numBars; tb++) {
         var tCh = activeChords[tb];
         var tInfo = getCandidatePitchesForStep(tCh, scalePcs, lowMidi, highMidi, tonicPc, modeKey);
-        var ninthTarget = closestMidiWithPc(tCh.rootPc + 2, trefBase + 2, lowMidi, highMidi);
-        var rootHigh = closestMidiWithPc(tCh.rootPc, trefBase, lowMidi, highMidi);
-        var fifthHigh = closestMidiWithPc(tCh.rootPc + 7, trefBase + 4, lowMidi, highMidi);
+        var rootHigh = pickClosestInPool(tInfo.chordMidis, trefBase);
+        var fifthHigh = pickClosestInPool(tInfo.chordMidis, trefBase + 3);
+        var tNinthPc = Theory.mod12(tCh.rootPc + 2);
+        var ninthOk = tInfo.scaleMidis.some(function (m) { return Theory.mod12(m) === tNinthPc; });
+        var ninthTarget = ninthOk
+          ? closestMidiWithPc(tNinthPc, trefBase + 2, lowMidi, highMidi)
+          : pickClosestInPool(tInfo.pentMidis, trefBase + 2);
         var patternSteps = (tb === numBars - 1) ? [0, 3, 4] : [0, 3, 6];
+        var cadenceNote = pickCadenceMidi(tCh, tInfo, tonicPc, trefBase, lowMidi, highMidi);
+        var evenPool = seed % 3 === 1
+          ? [fifthHigh, ninthTarget, rootHigh]
+          : (seed % 3 === 2 ? [rootHigh, pickClosestInPool(tInfo.pentMidis, trefBase - 2), fifthHigh] : [rootHigh, ninthTarget, fifthHigh]);
         var targets = (tb === numBars - 1)
-          ? [pickClosestInPool(tInfo.chordMidis, trefBase), ninthTarget, closestMidiWithPc(tonicPc, trefBase, lowMidi, highMidi)]
-          : (tb % 2 === 0 ? [rootHigh, ninthTarget, fifthHigh] : [pickClosestInPool(tInfo.chordMidis, prevMidi), fifthHigh, ninthTarget]);
+          ? [pickClosestInPool(tInfo.chordMidis, trefBase), ninthTarget, cadenceNote]
+          : (tb % 2 === 0 ? evenPool : [pickClosestInPool(tInfo.chordMidis, prevMidi), fifthHigh, ninthTarget]);
 
         for (var ti = 0; ti < patternSteps.length; ti++) {
           var stepOff = patternSteps[ti];
@@ -327,24 +473,47 @@
     }
 
     if (style === 'pedalAnthem') {
-      // One-note hypnotic pedal motif (1 or 5) across shifting chords with Bar 3 lift
-      var anchorFive = closestMidiWithPc(tonicPc + 7, lowMidi + 9, lowMidi, highMidi);
+      // One-note hypnotic pedal motif (5 or 1) that inflects smoothly on non-diatonic chords + mode-true Bar 3 lift
+      var anchorFive = closestMidiWithPc(tonicPc + 7, lowMidi + 10, lowMidi, highMidi);
       var anchorTonic = closestMidiWithPc(tonicPc, lowMidi + 12, lowMidi, highMidi);
-      var liftPitch = closestMidiWithPc(tonicPc + 4, anchorFive + 3, lowMidi, highMidi);
-      if (liftPitch <= anchorFive) liftPitch = closestMidiWithPc(tonicPc + 2, anchorTonic + 2, lowMidi, highMidi);
+      var mediantPc = Theory.mod12(tonicPc + (scalePcs.length > 2 ? Theory.mod12(scalePcs[2] - tonicPc) : 4));
+      var aboveAnchorMidis = [];
+      for (var lm = anchorFive + 1; lm <= highMidi; lm++) {
+        var lmPc = Theory.mod12(lm);
+        var lmRel = Theory.mod12(lmPc - tonicPc);
+        if (scalePcs.indexOf(lmPc) !== -1 && lmRel !== 1) {
+          aboveAnchorMidis.push(lm);
+        }
+      }
+      var mediantAbove = aboveAnchorMidis.filter(function (m) { return Theory.mod12(m) === mediantPc; });
+      var liftPitch = mediantAbove.length
+        ? mediantAbove[0]
+        : (aboveAnchorMidis.length ? aboveAnchorMidis[Math.min(1, aboveAnchorMidis.length - 1)] : Math.min(highMidi, anchorFive + 3));
+
+      var pedalRhythms = [
+        [0, 2, 3, 5, 6],
+        [0, 2, 4, 6],
+        [0, 1, 3, 5, 6]
+      ];
+      var normPat = pedalRhythms[seed % pedalRhythms.length];
 
       for (var hb = 0; hb < numBars; hb++) {
-        var hInfo = getCandidatePitchesForStep(activeChords[hb], scalePcs, lowMidi, highMidi, tonicPc, modeKey);
-        var hPat = (hb % 4 === 3) ? [0, 2, 4] : [0, 2, 3, 5, 6];
+        var hCh = activeChords[hb];
+        var hInfo = getCandidatePitchesForStep(hCh, scalePcs, lowMidi, highMidi, tonicPc, modeKey);
+        var rawPedal = (seed % 3 === 2) ? anchorTonic : anchorFive;
+        var pedalSafe = hInfo.scaleMidis.indexOf(rawPedal) !== -1;
+        var barPedal = pedalSafe ? rawPedal : pickClosestInPool(hInfo.chordMidis, rawPedal);
+        var barLift = hInfo.scaleMidis.indexOf(liftPitch) !== -1 ? liftPitch : pickClosestInPool(hInfo.pentMidis, liftPitch);
+        var hPat = (hb % 4 === 3) ? [0, 2, 4] : normPat;
         for (var hi = 0; hi < hPat.length; hi++) {
           var hStep = hPat[hi];
           var hPitch;
           if (hb % 4 === 2) {
-            hPitch = hi === 2 || hi === 3 ? liftPitch : pickClosestInPool(hInfo.pentMidis, anchorTonic);
+            hPitch = (hi === 2 || hi === 3) ? barLift : pickClosestInPool(hInfo.pentMidis, barPedal + 2);
           } else if (hb % 4 === 3 && hi === hPat.length - 1) {
-            hPitch = closestMidiWithPc(tonicPc, anchorFive - 2, lowMidi, highMidi);
+            hPitch = pickCadenceMidi(hCh, hInfo, tonicPc, barPedal - 2, lowMidi, highMidi);
           } else {
-            hPitch = (hi === hPat.length - 1) ? pickClosestInPool(hInfo.chordMidis, anchorFive) : anchorFive;
+            hPitch = (hi === hPat.length - 1) ? pickClosestInPool(hInfo.chordMidis, barPedal) : barPedal;
           }
           var hLen = (hb % 4 === 3 && hi === hPat.length - 1) ? 3 : 1;
           notes.push({ step: hb * 8 + hStep, midi: hPitch, len: hLen, vel: hi === 0 ? 0.9 : 0.78 });
@@ -355,21 +524,23 @@
 
     if (style === 'callResponse') {
       // Bars 1 & 3 syncopated call; Bars 2 & 4 held vocal sigh response
+      var crOffset = (seed % 3) * 2;
       for (var cb = 0; cb < numBars; cb++) {
-        var cInfo = getCandidatePitchesForStep(activeChords[cb], scalePcs, lowMidi, highMidi, tonicPc, modeKey);
+        var crCh = activeChords[cb];
+        var cInfo = getCandidatePitchesForStep(crCh, scalePcs, lowMidi, highMidi, tonicPc, modeKey);
         if (cb % 2 === 0) {
-          var callSteps = [0, 1, 3, 4];
-          var baseP = pickClosestInPool(cInfo.chordMidis, lowMidi + 8);
-          var callTargets = [baseP, pickClosestInPool(cInfo.pentMidis, baseP + 2), pickClosestInPool(cInfo.pentMidis, baseP + 4), baseP];
+          var callSteps = seed % 2 === 1 ? [0, 2, 3, 5] : [0, 1, 3, 4];
+          var baseP = pickClosestInPool(cInfo.chordMidis, lowMidi + 9 + (seed % 3));
+          var callTargets = [baseP, pickClosestInPool(cInfo.pentMidis, baseP + 2), pickClosestInPool(cInfo.pentMidis, baseP + 4 - crOffset * 0.5), baseP];
           for (var ci = 0; ci < callSteps.length; ci++) {
             var nextC = ci === callSteps.length - 1 ? 6 : callSteps[ci + 1];
             notes.push({ step: cb * 8 + callSteps[ci], midi: callTargets[ci], len: Math.max(1, nextC - callSteps[ci]), vel: ci === 0 ? 0.9 : 0.8 });
           }
         } else {
           var ansTarget = cb === numBars - 1
-            ? closestMidiWithPc(tonicPc, lowMidi + 7, lowMidi, highMidi)
+            ? pickCadenceMidi(crCh, cInfo, tonicPc, lowMidi + 9, lowMidi, highMidi)
             : pickClosestInPool(cInfo.chordMidis, lowMidi + 10);
-          var leadIn = pickClosestInPool(cInfo.pentMidis, ansTarget + 2);
+          var leadIn = pickClosestInPool(cInfo.pentMidis, ansTarget + (seed % 2 === 1 ? -2 : 2));
           notes.push({ step: cb * 8 + 1, midi: leadIn, len: 1, vel: 0.78 });
           notes.push({ step: cb * 8 + 2, midi: ansTarget, len: 5, vel: 0.9 });
         }
@@ -378,17 +549,24 @@
     }
 
     if (style === 'chorusLift') {
-      // High-energy upper-register pentatonic lift soaring to upper octave tonic
-      var upperLow = Math.min(highMidi - 7, lowMidi + 6);
+      // High-energy upper-register pentatonic lift soaring cleanly above chords
+      var upperLow = Math.min(highMidi - 7, lowMidi + 7);
+      var liftDirs = [
+        [1, 2, 3, 2],
+        [2, 3, 1, 2],
+        [0, 2, 4, 3]
+      ];
       for (var chb = 0; chb < numBars; chb++) {
-        var chInfo = getCandidatePitchesForStep(activeChords[chb], scalePcs, upperLow, highMidi, tonicPc, modeKey);
+        var clCh = activeChords[chb];
+        var chInfo = getCandidatePitchesForStep(clCh, scalePcs, upperLow, highMidi, tonicPc, modeKey);
         var patSteps = (chb === numBars - 1) ? [0, 2, 4] : [0, 2, 3, 6];
-        var arcDir = (chb % 4 === 2) ? [0, 2, 4, 3] : [1, 2, 3, 2];
+        var arcDir = (chb % 4 === 2) ? [2, 3, 4, 3] : liftDirs[(seed + chb) % liftDirs.length];
         for (var i2 = 0; i2 < patSteps.length; i2++) {
           var pool2 = i2 === 0 ? chInfo.chordMidis : chInfo.pentMidis;
-          var p2 = pool2[Math.min(pool2.length - 1, arcDir[i2] % pool2.length)];
+          var scaledIdx = pool2.length > 1 ? Math.round((Math.min(4, arcDir[i2]) / 4) * (pool2.length - 1)) : 0;
+          var p2 = pool2[Math.max(0, Math.min(pool2.length - 1, scaledIdx))];
           if (chb === numBars - 1 && i2 === patSteps.length - 1) {
-            p2 = closestMidiWithPc(tonicPc, highMidi - 2, upperLow, highMidi);
+            p2 = pickCadenceMidi(clCh, chInfo, tonicPc, highMidi - 2, upperLow, highMidi);
           }
           var len2 = (i2 === patSteps.length - 1) ? (chb === numBars - 1 ? 3 : 2) : (patSteps[i2 + 1] - patSteps[i2]);
           notes.push({ step: chb * 8 + patSteps[i2], midi: p2, len: Math.max(1, len2), vel: i2 === 0 ? 0.92 : 0.84 });
@@ -398,16 +576,26 @@
     }
 
     // Default: 'hitHook' (Max Martin AA'BA pentatonic + chord-tone structure on 8 steps/bar)
-    var motifSteps = [0, 2, 3, 6];
+    var motifStepSets = [
+      [0, 2, 3, 6],
+      [0, 2, 4, 6],
+      [0, 1, 3, 6]
+    ];
+    var contourSets = [
+      [0, 2, 4, 2],
+      [2, 4, 2, 0],
+      [0, 3, 2, -1]
+    ];
+    var motifSteps = motifStepSets[seed % motifStepSets.length];
+    var offsetsA = contourSets[seed % contourSets.length];
     var bar1Pitches = [];
     for (var pb = 0; pb < numBars; pb++) {
       var pInfo = getCandidatePitchesForStep(activeChords[pb], scalePcs, lowMidi, highMidi, tonicPc, modeKey);
       var barIdx4 = pb % 4;
 
       if (barIdx4 === 0) {
-        // Bar A: establish memorable rhythmic + melodic cell
-        var anchorA = pInfo.chordMidis[Math.min(pInfo.chordMidis.length - 1, Math.floor(pInfo.chordMidis.length * 0.45))];
-        var offsetsA = [0, 2, 4, 2];
+        // Bar A: establish memorable rhythmic + melodic cell in clear topline register
+        var anchorA = pickClosestInPool(pInfo.chordMidis, lowMidi + 9 + ((seed % 3) * 2));
         bar1Pitches = [];
         for (var a = 0; a < motifSteps.length; a++) {
           var poolA = a === 0 ? pInfo.chordMidis : pInfo.pentMidis;
@@ -420,14 +608,14 @@
         // Bar A': exact same rhythm transposed cleanly onto Bar 2's chord tones
         for (var a2 = 0; a2 < motifSteps.length; a2++) {
           var poolB = a2 === 0 ? pInfo.chordMidis : pInfo.pentMidis;
-          var targetB = (bar1Pitches[a2] || lowMidi + 7);
+          var targetB = (bar1Pitches[a2] || lowMidi + 9);
           var pickB = pickClosestInPool(poolB, targetB);
           var durB = a2 === motifSteps.length - 1 ? 2 : (motifSteps[a2 + 1] - motifSteps[a2]);
           notes.push({ step: pb * 8 + motifSteps[a2], midi: pickB, len: durB, vel: a2 === 0 ? 0.88 : 0.78 });
         }
       } else if (barIdx4 === 2) {
         // Bar B: melodic peak climax (money note leap in upper register)
-        var peakBase = Math.min(highMidi, (bar1Pitches[1] || lowMidi + 10) + 4);
+        var peakBase = Math.min(highMidi, (bar1Pitches[1] || lowMidi + 11) + 3);
         var climaxSteps = [0, 2, 4, 6];
         var climaxOffsets = [2, 4, 2, 0];
         for (var b3 = 0; b3 < climaxSteps.length; b3++) {
@@ -436,8 +624,8 @@
           notes.push({ step: pb * 8 + climaxSteps[b3], midi: pickC, len: b3 === 1 ? 2 : 1, vel: b3 === 1 ? 0.94 : 0.82 });
         }
       } else {
-        // Bar A/Cadence: clean tonic resolve + breathing space at end of bar 4
-        var resolveMidi = closestMidiWithPc(tonicPc, lowMidi + 7, lowMidi, highMidi);
+        // Bar A/Cadence: chord-safe resolve + breathing space at end of bar 4
+        var resolveMidi = pickCadenceMidi(activeChords[pb], pInfo, tonicPc, lowMidi + 10, lowMidi, highMidi);
         var approachMidi = pickClosestInPool(pInfo.pentMidis, resolveMidi + 2);
         notes.push({ step: pb * 8 + 0, midi: approachMidi, len: 2, vel: 0.85 });
         notes.push({ step: pb * 8 + 2, midi: resolveMidi, len: 3, vel: 0.92 });
@@ -460,7 +648,8 @@
     }
 
     var notes = [];
-    var prevMidi = closestMidiWithPc(tonicPc + 4, bounds.lowMidi + 7, bounds.lowMidi, bounds.highMidi);
+    var isMinorFlavorLyr = modeKey === 'minor' || modeKey === 'dorian' || modeKey === 'phrygian';
+    var prevMidi = closestMidiWithPc(tonicPc + (isMinorFlavorLyr ? 3 : 4), bounds.lowMidi + 9, bounds.lowMidi, bounds.highMidi);
     var layout = (Theory.getChordStepLayout && chords && chords.length) ? Theory.getChordStepLayout(chords.length, chordBeats) : null;
     var totalBars = Math.max(4, (chords && chords.length) ? chords.length : lines.length * bpl);
     var maxSteps = layout ? layout.totalEighthSteps : (totalBars * 8);
@@ -503,13 +692,16 @@
         var isLast = n === placedSteps.length - 1;
         var pool = (isFirst || isLast) ? info.chordMidis : info.pentMidis;
 
-        var archOffset = (n < placedSteps.length * 0.6) ? 1 : -1;
+        var archOffset = (n < placedSteps.length * 0.6) ? 2 : -2;
         var target = (l % 4 === 2 && n === Math.floor(placedSteps.length / 2))
-          ? prevMidi + 3
+          ? prevMidi + 4
           : prevMidi + archOffset;
-        var chosen = pickClosestInPool(pool, target);
+        var filteredPool = (!isFirst && !isLast && pool.length > 1)
+          ? pool.filter(function (m) { return m !== prevMidi; })
+          : pool;
+        var chosen = pickClosestInPool(filteredPool.length ? filteredPool : pool, target);
         if (isLast && l === lines.length - 1) {
-          chosen = closestMidiWithPc(tonicPc, chosen, bounds.lowMidi, bounds.highMidi);
+          chosen = pickCadenceMidi(ch, info, tonicPc, chosen, bounds.lowMidi, bounds.highMidi);
         }
         var dur = isLast ? Math.min(4, Math.max(2, windowSteps - placedSteps[n] - 1)) : 1;
         notes.push({
@@ -536,13 +728,15 @@
     var layout = (Theory.getChordStepLayout && chords && chords.length) ? Theory.getChordStepLayout(chords.length, chordBeats) : null;
 
     return existingNotes.map(function (n) {
-      if (Math.random() > 0.35) return Object.assign({}, n);
+      if (Math.random() > 0.30) return Object.assign({}, n);
       var barIdx = layout ? Theory.findChordIndexAtEighth(layout, n.step) : Math.floor(n.step / 8);
       var ch = (chords && chords.length) ? chords[barIdx % chords.length] : null;
       var info = getCandidatePitchesForStep(ch, scalePcs, bounds.lowMidi, bounds.highMidi, tonicPc, modeKey);
-      var pool = (n.step % 4 === 0) ? info.chordMidis : info.pentMidis;
-      var near = pool.filter(function (m) { return m !== n.midi && Math.abs(m - n.midi) <= 5; });
-      var chosen = near.length ? near[Math.floor(Math.random() * near.length)] : pool[Math.floor(Math.random() * pool.length)];
+      var isStartMut = layout ? (layout.items[barIdx] && n.step === layout.items[barIdx].startEighth) : (n.step % 8 === 0);
+      var isStrongMut = isStartMut || (n.step % 4 === 0);
+      var pool = isStrongMut ? info.chordMidis : info.pentMidis;
+      var near = pool.filter(function (m) { return m !== n.midi && Math.abs(m - n.midi) <= 4; });
+      var chosen = near.length ? near[Math.floor(Math.random() * near.length)] : pickClosestInPool(pool, n.midi);
       return {
         step: n.step,
         midi: chosen || n.midi,
@@ -574,6 +768,7 @@
     var modeKey = keyInfo ? keyInfo.modeKey : 'major';
     var scalePcs = Theory.getScalePcs(tonicPc, modeKey);
     var layout = (Theory.getChordStepLayout && chords && chords.length) ? Theory.getChordStepLayout(chords.length, chordBeats) : null;
+    if (layout && layout.items.length < 3) return existingNotes.slice();
     var item0 = (layout && layout.items[0]) ? layout.items[0] : { startEighth: 0, eighthSteps: 8, endEighth: 8 };
     var item2 = (layout && layout.items[2]) ? layout.items[2] : { startEighth: 16, eighthSteps: 8, endEighth: 24 };
 
@@ -591,14 +786,19 @@
       var rel = n.step - item0.startEighth;
       var targetRel = item0.eighthSteps === item2.eighthSteps ? rel : Math.round((rel * item2.eighthSteps) / Math.max(1, item0.eighthSteps));
       if (targetRel >= item2.eighthSteps) continue;
+      var targetStep = item2.startEighth + targetRel;
+      if (echoed.some(function (e) { return e.step === targetStep; })) continue;
       var pool = idx === 0 ? info3.chordMidis : info3.scaleMidis;
       var pitch = pickClosestInPool(pool, n.midi + baseDelta);
       echoed.push({
-        step: item2.startEighth + targetRel,
+        step: targetStep,
         midi: pitch,
         len: Math.min(item2.eighthSteps - targetRel, n.len || 1),
         vel: n.vel || 0.84
       });
+    }
+    for (var ec = 0; ec < echoed.length - 1; ec++) {
+      echoed[ec].len = Math.min(echoed[ec].len, Math.max(1, echoed[ec + 1].step - echoed[ec].step));
     }
 
     var kept = existingNotes.filter(function (n) { return n.step < item2.startEighth || n.step >= item2.endEighth; });
@@ -608,6 +808,15 @@
   function snapMelodyToKey(existingNotes, chords, keyInfo, octaveShift, chordBeats) {
     if (!existingNotes || existingNotes.length === 0) return [];
     var bounds = getRangeBounds(octaveShift);
+    var minMidi = bounds.lowMidi;
+    var maxMidi = bounds.highMidi;
+    for (var ei = 0; ei < existingNotes.length; ei++) {
+      var em = Number(existingNotes[ei] && existingNotes[ei].midi);
+      if (Number.isFinite(em)) {
+        if (em < minMidi) minMidi = Math.max(48, em);
+        if (em > maxMidi) maxMidi = Math.min(88, em);
+      }
+    }
     var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
     var modeKey = keyInfo ? keyInfo.modeKey : 'major';
     var scalePcs = Theory.getScalePcs(tonicPc, modeKey);
@@ -616,9 +825,10 @@
     return existingNotes.map(function (n) {
       var barIdx = layout ? Theory.findChordIndexAtEighth(layout, n.step) : Math.floor(n.step / 8);
       var ch = (chords && chords.length) ? chords[barIdx % chords.length] : null;
-      var info = getCandidatePitchesForStep(ch, scalePcs, bounds.lowMidi, bounds.highMidi, tonicPc, modeKey);
+      var info = getCandidatePitchesForStep(ch, scalePcs, minMidi, maxMidi, tonicPc, modeKey);
       var isStart = layout ? (layout.items[barIdx] && n.step === layout.items[barIdx].startEighth) : (n.step % 8 === 0);
-      var pool = isStart ? info.chordMidis : info.scaleMidis;
+      var isStrong = isStart || (n.step % 4 === 0);
+      var pool = isStrong ? info.chordMidis : info.scaleMidis;
       return {
         step: n.step,
         midi: pickClosestInPool(pool, n.midi),
@@ -812,6 +1022,7 @@
                   btnEl.appendChild(nTag);
                 }
               }
+              if (callbacks.onFinishPaint) callbacks.onFinishPaint();
             } else {
               callbacks.onToggleNote(mVal, sVal, false, 1);
             }
@@ -1196,7 +1407,10 @@
 
   NS.Melody = {
     STEPS_PER_BAR: STEPS_PER_BAR,
+    buildLocalScalePcs: buildLocalScalePcs,
+    isSafeTensionForChord: isSafeTensionForChord,
     normalizeSectionMelody: normalizeSectionMelody,
+    remapNotesToChordLayout: remapNotesToChordLayout,
     generateMelody: generateMelody,
     generateMelodyFromLyrics: generateMelodyFromLyrics,
     mutateMelody: mutateMelody,

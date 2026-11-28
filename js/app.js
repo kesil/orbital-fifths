@@ -211,6 +211,7 @@
   var redoStack = [];
   var sectionVariationCount = 0;
   var beatGenSeed = 0;
+  var melodySparkSeed = 0;
   var recStepCursor = 0;
   var lyricPushTimer = null;
   var liveMicMidi = null;
@@ -485,6 +486,7 @@
     if (curSec.chords.length === 0) return;
     redoStack.push(snapshotHistoryState());
     ensureSectionBeats(curSec);
+    var prevTonicPc = state.tonicPc;
     curSec.chords.pop();
     curSec.chordBeats.pop();
     selectedProgIndex = curSec.chords.length - 1;
@@ -494,6 +496,7 @@
       state.tonicPc = det.tonicPc;
       state.modeKey = det.modeKey;
     }
+    syncMelodyToSectionHarmony(curSec, prevTonicPc, state.tonicPc);
     saveState();
     renderAll();
   }
@@ -597,6 +600,91 @@
     });
   }
 
+  function enforceMonophonicSpans(notes, maxSteps) {
+    if (!Array.isArray(notes) || notes.length === 0) return [];
+    var filtered = [];
+    var seenStep = {};
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      if (!n || typeof n.step !== 'number' || !Number.isFinite(n.step) || n.step < 0) continue;
+      if (typeof maxSteps === 'number' && maxSteps > 0 && n.step >= maxSteps) continue;
+      seenStep[n.step] = {
+        step: n.step,
+        midi: n.midi,
+        len: Math.max(1, Number(n.len) || 1),
+        vel: typeof n.vel === 'number' ? n.vel : 0.84
+      };
+    }
+    Object.keys(seenStep).forEach(function (k) { filtered.push(seenStep[k]); });
+    filtered.sort(function (a, b) { return a.step - b.step; });
+    for (var j = 0; j < filtered.length; j++) {
+      var cur = filtered[j];
+      var nextStep = (j + 1 < filtered.length) ? filtered[j + 1].step : (typeof maxSteps === 'number' && maxSteps > 0 ? maxSteps : cur.step + cur.len);
+      var capEnd = (typeof maxSteps === 'number' && maxSteps > 0) ? Math.min(nextStep, maxSteps) : nextStep;
+      cur.len = Math.max(1, Math.min(cur.len, capEnd - cur.step));
+    }
+    return filtered;
+  }
+
+  function syncMelodyToSectionHarmony(sec, prevTonicPc, nextTonicPc, prevLayoutChords, prevLayoutBeats) {
+    if (!sec || !Array.isArray(sec.melodyNotes) || sec.melodyNotes.length === 0 || !Melody || !Melody.snapMelodyToKey) {
+      return;
+    }
+    var curTonic = typeof nextTonicPc === 'number' ? nextTonicPc : state.tonicPc;
+    var oldTonic = typeof prevTonicPc === 'number' ? prevTonicPc : curTonic;
+    var rawDiff = Theory.mod12(curTonic - oldTonic);
+    var signedDiff = rawDiff > 6 ? rawDiff - 12 : rawDiff;
+    var octShift = (state.octaveShift || 0) * 12;
+    var lowBound = signedDiff !== 0 ? (60 + octShift) : 48;
+    var highBound = signedDiff !== 0 ? (76 + octShift) : 88;
+
+    var working = sec.melodyNotes.map(function (nt) {
+      var m = nt.midi + signedDiff;
+      while (m < lowBound && m + 12 <= highBound) m += 12;
+      while (m > highBound && m - 12 >= lowBound) m -= 12;
+      m = Math.max(lowBound, Math.min(highBound, m));
+      return { step: nt.step, midi: m, len: nt.len || 1, vel: nt.vel || 0.84 };
+    });
+
+    var secChords = (sec.chords || []).map(function (c) { return Theory.parseChord(c); }).filter(Boolean);
+    var curBeats = getChordBeatsForSection(sec);
+    if (prevLayoutChords && prevLayoutChords.length > 0 && secChords.length > 0 && Theory.getChordStepLayout) {
+      var oldLayout = Theory.getChordStepLayout(prevLayoutChords.length, prevLayoutBeats);
+      var canonNotes = [];
+      for (var wi = 0; wi < working.length; wi++) {
+        var wn = working[wi];
+        var oldIdx = Theory.findChordIndexAtEighth ? Theory.findChordIndexAtEighth(oldLayout, wn.step) : Math.floor(wn.step / 8);
+        var oItem = oldLayout.items[oldIdx];
+        if (!oItem) continue;
+        var rel = wn.step - oItem.startEighth;
+        var cOff = oItem.eighthSteps === 8 ? rel : Math.round((rel * 8) / Math.max(1, oItem.eighthSteps));
+        if (cOff < 8) {
+          var cLen = oItem.eighthSteps === 8 ? wn.len : Math.max(1, Math.round((wn.len * 8) / Math.max(1, oItem.eighthSteps)));
+          canonNotes.push({ step: oldIdx * 8 + cOff, midi: wn.midi, len: Math.min(8 - cOff, cLen), vel: wn.vel });
+        }
+      }
+      if (Melody.remapNotesToChordLayout && curBeats.some(function (b) { return b && b !== 4; })) {
+        working = Melody.remapNotesToChordLayout(canonNotes, secChords, Theory.getScalePcs(state.tonicPc, state.modeKey), 48, 88, state.tonicPc, state.modeKey, curBeats);
+      } else {
+        working = canonNotes;
+      }
+    }
+
+    var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
+    var snapped = Melody.snapMelodyToKey(working, secChords, analysis, state.octaveShift, curBeats);
+    var maxSteps = (secChords.length > 0 && Theory.getChordStepLayout)
+      ? Theory.getChordStepLayout(secChords.length, curBeats).totalEighthSteps
+      : 0;
+    sec.melodyNotes = enforceMonophonicSpans(snapped, maxSteps);
+    sec.melodyGrid = 8;
+  }
+
+  function syncAllSectionsMelodies(prevTonicPc, nextTonicPc) {
+    for (var i = 0; i < SECTION_NAMES.length; i++) {
+      syncMelodyToSectionHarmony(state.sections[SECTION_NAMES[i]], prevTonicPc, nextTonicPc);
+    }
+  }
+
   function playChordObject(chordObj) {
     if (!chordObj) return;
     var voicing = Theory.getVoicingMidi(chordObj, lastVoicingUpper, state.smartVoiceLeading);
@@ -608,6 +696,7 @@
     var parsed = Theory.parseChord(symbol);
     if (!parsed) return;
     pushHistory();
+    var prevTonicPc = state.tonicPc;
     var sec = getActiveSectionData();
     ensureSectionBeats(sec);
     sec.chords.push(parsed.normalizedSymbol);
@@ -621,6 +710,7 @@
       state.modeKey = detected.modeKey;
     }
 
+    syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
     playChordObject(parsed);
     saveState();
     renderAll();
@@ -629,11 +719,14 @@
   function handleBezelSelect(slotIdx) {
     var slot = Theory.WHEEL_SLOTS[slotIdx];
     if (!slot) return;
+    pushHistory();
     var modeObj = Theory.MODES && Theory.MODES[state.modeKey] ? Theory.MODES[state.modeKey] : { fifthsShift: 0 };
     var tonicIdx = Theory.mod12(slotIdx - (modeObj.fifthsShift || 0));
     var tonicSlot = Theory.WHEEL_SLOTS[tonicIdx] || slot;
+    var prevTonicPc = state.tonicPc;
     state.tonicPc = tonicSlot.majorPc;
     state.autoKey = false;
+    syncAllSectionsMelodies(prevTonicPc, state.tonicPc);
     var keySummary = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
     var tonicSym = (keySummary && keySummary.diatonic && keySummary.diatonic[0]) ? keySummary.diatonic[0].symbol : tonicSlot.major;
     var tonicChord = Theory.parseChord(tonicSym);
@@ -667,6 +760,7 @@
 
     if (!opts.auditionOnly && state.buildMode === 'build') {
       pushHistory();
+      var prevTonicPc = state.tonicPc;
       var sec = getActiveSectionData();
       ensureSectionBeats(sec);
       sec.chords.push(chordObj.normalizedSymbol);
@@ -677,6 +771,7 @@
         state.tonicPc = detected.tonicPc;
         state.modeKey = detected.modeKey;
       }
+      syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
       saveState();
     } else if (opts.isLongPress || state.buildMode === 'audition') {
       showToast('Auditioned ' + chordObj.symbol + (state.buildMode === 'audition' ? ' (switch to + Build Combo to add)' : ' (not added)'));
@@ -1671,6 +1766,7 @@
       sec.chordBeats[chordIndex] = tmpBeat;
       selectedProgIndex = chordIndex - 1;
       reharmReturnIndex = chordIndex - 1;
+      syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
       saveState();
       renderAll();
       closeReharmPopover(true);
@@ -1693,6 +1789,7 @@
       sec.chordBeats[chordIndex] = tmpBeat;
       selectedProgIndex = chordIndex + 1;
       reharmReturnIndex = chordIndex + 1;
+      syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
       saveState();
       renderAll();
       closeReharmPopover(true);
@@ -1709,6 +1806,7 @@
       sec.chordBeats.splice(chordIndex + 1, 0, sec.chordBeats[chordIndex] || 4);
       selectedProgIndex = chordIndex + 1;
       reharmReturnIndex = chordIndex + 1;
+      syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
       saveState();
       renderAll();
       closeReharmPopover(true);
@@ -1731,7 +1829,9 @@
       bBtn.addEventListener('click', function () {
         pushHistory();
         ensureSectionBeats(sec);
+        var oldBeatsPop = sec.chordBeats.slice();
         sec.chordBeats[chordIndex] = bLen;
+        syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc, sec.chords, oldBeatsPop);
         saveState();
         renderAll();
         closeReharmPopover(true);
@@ -1780,6 +1880,7 @@
               selectedChordObj = parsed;
               playChordObject(parsed);
             }
+            syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
             saveState();
             renderAll();
             closeReharmPopover(true);
@@ -2029,6 +2130,7 @@
           btn.textContent = preset.label;
           btn.addEventListener('click', function () {
             pushHistory();
+            var prevTonicPc = state.tonicPc;
             var sec = getActiveSectionData();
             sec.chords = preset.chords.slice();
             sec.chordBeats = sec.chords.map(function () { return 4; });
@@ -2039,6 +2141,7 @@
               state.tonicPc = det.tonicPc;
               state.modeKey = det.modeKey;
             }
+            syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
             if (selectedChordObj) playChordObject(selectedChordObj);
             saveState();
             renderAll();
@@ -2109,9 +2212,11 @@
           pushHistory();
           var curSec = getActiveSectionData();
           ensureSectionBeats(curSec);
+          var oldBeatsCard = curSec.chordBeats.slice();
           var cur = curSec.chordBeats[idx] || 4;
           var nxt = cur === 4 ? 2 : (cur === 2 ? 8 : 4);
           curSec.chordBeats[idx] = nxt;
+          syncMelodyToSectionHarmony(curSec, state.tonicPc, state.tonicPc, curSec.chords, oldBeatsCard);
           saveState();
           renderAll();
           showToast('Chord #' + (idx + 1) + ' duration set to ' + nxt + ' beats');
@@ -2148,6 +2253,7 @@
         delBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
           pushHistory();
+          var prevTonicPc = state.tonicPc;
           var secData = getActiveSectionData();
           ensureSectionBeats(secData);
           secData.chords.splice(idx, 1);
@@ -2158,6 +2264,7 @@
             state.tonicPc = det.tonicPc;
             state.modeKey = det.modeKey;
           }
+          syncMelodyToSectionHarmony(secData, prevTonicPc, state.tonicPc);
           saveState();
           renderAll();
         });
@@ -2416,6 +2523,8 @@
           var newObjs = getActiveChordObjects();
           if (upg.hookAction) {
             applyCoachHookAction(upg.hookAction, targetSec, newObjs);
+          } else {
+            syncMelodyToSectionHarmony(targetSec, state.tonicPc, state.tonicPc);
           }
           var focusIdx = typeof upg.focusChordIdx === 'number'
             ? Math.max(0, Math.min(Math.max(0, targetSec.chords.length - 1), upg.focusChordIdx))
@@ -2603,6 +2712,7 @@
     loadBtn.addEventListener('click', function () {
       Audio.stopLoop();
       pushHistory();
+      var prevTonicPc = state.tonicPc;
       var sec = getActiveSectionData();
       sec.chords = matchItem.transposedChords.slice();
       sec.chordBeats = sec.chords.map(function () { return 4; });
@@ -2615,6 +2725,7 @@
         state.tonicPc = det.tonicPc;
         state.modeKey = det.modeKey;
       }
+      syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
       if (selectedChordObj) playChordObject(selectedChordObj);
       showToast('Loaded "' + song.title + '" (' + song.bpm + ' BPM)');
       saveState();
@@ -4757,13 +4868,14 @@
   }
 
   function recordNoteToRoll(midiVal) {
+    pushHistory();
     var sec = getActiveSectionData();
     var chordObjs = getActiveChordObjects();
     var chordBeats = getChordBeatsForSection(sec);
     var layout = Theory.getChordStepLayout(chordObjs.length, chordBeats);
     var maxSteps = Math.max(8, layout.totalEighthSteps);
     var targetStep;
-    if (Audio.isPlaying() && activeMelodyStep >= 0) {
+    if (Audio.isPlaying() && activeMelodyStep >= 0 && activeMelodyStep < maxSteps) {
       targetStep = activeMelodyStep;
       recStepCursor = (targetStep + 2) % maxSteps;
     } else if (state.melodyBarView !== 'all' && layout.items && layout.items.length > 0) {
@@ -4779,8 +4891,9 @@
       targetStep = recStepCursor % maxSteps;
       recStepCursor = (targetStep + 2) % maxSteps;
     }
-    sec.melodyNotes = (sec.melodyNotes || []).filter(function (n) { return n.step !== targetStep; });
-    sec.melodyNotes.push({ step: targetStep, midi: midiVal, len: 2, vel: 0.88 });
+    var recList = (sec.melodyNotes || []).filter(function (n) { return n.step !== targetStep; });
+    recList.push({ step: targetStep, midi: midiVal, len: 2, vel: 0.88 });
+    sec.melodyNotes = enforceMonophonicSpans(recList, maxSteps);
     sec.melodyGrid = 8;
     saveState();
     renderMelodyStudio();
@@ -4940,7 +5053,10 @@
         if (idx !== -1) {
           list.splice(idx, 1);
         } else if (!removeOnly) {
+          // Enforce clean monophonic topline per step so single taps replace instead of stacking dissonant clusters
+          list = list.filter(function (n) { return n.step !== step; });
           list.push({ step: step, midi: midi, len: len || 1, vel: 0.85 });
+          list = enforceMonophonicSpans(list, Math.max(8, layout.totalEighthSteps));
         }
         sec.melodyNotes = list;
         sec.melodyGrid = 8;
@@ -4956,8 +5072,24 @@
         for (var i = 0; i < list.length; i++) {
           if (list[i].midi === midi && list[i].step === step) return false;
         }
+        for (var r = list.length - 1; r >= 0; r--) {
+          if (list[r].step === step && list[r].midi !== midi) {
+            list.splice(r, 1);
+          }
+        }
+        if (dom.melodyRoll) {
+          var siblings = dom.melodyRoll.querySelectorAll('.roll-cell[data-step="' + step + '"].has-note');
+          for (var sb = 0; sb < siblings.length; sb++) {
+            if (Number(siblings[sb].getAttribute('data-midi')) !== midi) {
+              siblings[sb].classList.remove('has-note', 'is-note-head', 'is-note-tail');
+              siblings[sb].setAttribute('aria-pressed', 'false');
+              var oldTag = siblings[sb].querySelector('.roll-note-tag');
+              if (oldTag) oldTag.remove();
+            }
+          }
+        }
         list.push({ step: step, midi: midi, len: 1, vel: 0.86 });
-        sec.melodyNotes = list;
+        sec.melodyNotes = enforceMonophonicSpans(list, Math.max(8, layout.totalEighthSteps));
         sec.melodyGrid = 8;
         saveState();
         renderHookDnaBar(chordObjs);
@@ -4971,9 +5103,17 @@
       onExtendNote: function (noteObj) {
         pushHistory();
         var maxSteps = Math.max(8, layout.totalEighthSteps);
+        var nextNoteStep = maxSteps;
+        var list = sec.melodyNotes || [];
+        for (var ni = 0; ni < list.length; ni++) {
+          if (list[ni].step > noteObj.step && list[ni].step < nextNoteStep) {
+            nextNoteStep = list[ni].step;
+          }
+        }
+        var maxSpanForNote = Math.max(1, nextNoteStep - noteObj.step);
         var cycle = { 1: 2, 2: 3, 3: 4, 4: 6, 6: 1 };
         var nxtLen = cycle[noteObj.len] || ((noteObj.len % 4) + 1);
-        noteObj.len = noteObj.step + nxtLen <= maxSteps ? nxtLen : 1;
+        noteObj.len = (noteObj.step + nxtLen <= maxSteps && nxtLen <= maxSpanForNote) ? nxtLen : 1;
         saveState();
         renderMelodyStudio();
       }
@@ -5647,6 +5787,7 @@
       return;
     }
     pushHistory();
+    var prevTonicPc = state.tonicPc;
     var sec = getActiveSectionData();
     sec.chords = parsedChords.slice();
     sec.chordBeats = sec.chords.map(function () { return 4; });
@@ -5660,6 +5801,7 @@
       state.modeKey = det.modeKey;
     }
 
+    syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
     if (selectedChordObj) playChordObject(selectedChordObj);
     saveState();
     renderAll();
@@ -5717,6 +5859,9 @@
           var preferFlats = Theory.shouldPreferFlats(state.tonicPc, state.modeKey);
           if (!opt.keepChordsPitch && opt.deltaSemitones) {
             transposeAllSectionsByDelta(opt.deltaSemitones, preferFlats);
+            syncAllSectionsMelodies(state.tonicPc, state.tonicPc);
+          } else {
+            syncAllSectionsMelodies(state.tonicPc, state.tonicPc);
           }
           selectedProgIndex = Math.max(0, Math.min(selectedProgIndex, sec.chords.length - 1));
           selectedChordObj = sec.chords.length > 0 ? Theory.parseChord(sec.chords[selectedProgIndex]) : Theory.parseChord(opt.targetLabel.split(' ')[0]);
@@ -5742,9 +5887,11 @@
               sec.chords.push(prepParsed.normalizedSymbol);
               sec.chordBeats.push(2);
             }
+            var prevTonicPc = state.tonicPc;
             state.tonicPc = opt.newTonicPc;
             state.modeKey = opt.newModeKey;
             state.autoKey = false;
+            syncAllSectionsMelodies(prevTonicPc, state.tonicPc);
             selectedProgIndex = sec.chords.length - 1;
             selectedChordObj = prepParsed || Theory.parseChord(opt.targetLabel.split(' ')[0]);
             if (selectedChordObj) playChordObject(selectedChordObj);
@@ -6206,6 +6353,7 @@
               sec.chordBeats = Array.isArray(pItem.chordBeats) && pItem.chordBeats.length === sec.chords.length
                 ? pItem.chordBeats.slice()
                 : sec.chords.map(function () { return 4; });
+              syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
               selectedProgIndex = 0;
               selectedChordObj = sec.chords.length ? Theory.parseChord(sec.chords[0]) : null;
               if (selectedChordObj) playChordObject(selectedChordObj);
@@ -6221,6 +6369,7 @@
             origKeyBtn.textContent = 'Original Key';
             origKeyBtn.addEventListener('click', function () {
               pushHistory();
+              var prevTonicPc = state.tonicPc;
               if (typeof pItem.tonicPc === 'number') state.tonicPc = pItem.tonicPc;
               if (pItem.modeKey) state.modeKey = pItem.modeKey;
               state.autoKey = false;
@@ -6229,6 +6378,7 @@
               sec.chordBeats = Array.isArray(pItem.chordBeats) && pItem.chordBeats.length === sec.chords.length
                 ? pItem.chordBeats.slice()
                 : sec.chords.map(function () { return 4; });
+              syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
               selectedProgIndex = 0;
               selectedChordObj = sec.chords.length ? Theory.parseChord(sec.chords[0]) : null;
               if (selectedChordObj) playChordObject(selectedChordObj);
@@ -6294,6 +6444,7 @@
             fLoadBtn.textContent = 'Load Chords';
             fLoadBtn.addEventListener('click', function () {
               pushHistory();
+              var prevTonicPc = state.tonicPc;
               var sec = getActiveSectionData();
               sec.chords = (fItem.chords || []).slice();
               sec.chordBeats = sec.chords.map(function () { return 4; });
@@ -6301,6 +6452,12 @@
               Audio.setBpm(state.bpm);
               selectedProgIndex = 0;
               selectedChordObj = sec.chords.length ? Theory.parseChord(sec.chords[0]) : null;
+              if (state.autoKey && sec.chords.length > 0) {
+                var detF = Theory.detectKeyFromChords(getActiveChordObjects());
+                state.tonicPc = detF.tonicPc;
+                state.modeKey = detF.modeKey;
+              }
+              syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
               if (selectedChordObj) playChordObject(selectedChordObj);
               closeDialogEl(dom.projectsDialog);
               saveState();
@@ -7017,6 +7174,7 @@
           if (rec.modeHint && !state.autoKey) {
             state.modeKey = rec.modeHint === 'minor' ? 'minor' : (rec.modeHint === 'mixolydian' ? 'mixolydian' : 'major');
           }
+          syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
           selectedProgIndex = 0;
           selectedChordObj = Theory.parseChord(chords[0]);
           if (selectedChordObj) playChordObject(selectedChordObj);
@@ -7157,26 +7315,34 @@
     });
 
     dom.keyRootSelect.addEventListener('change', function () {
+      pushHistory();
+      var prevTonicPc = state.tonicPc;
       state.tonicPc = Number(dom.keyRootSelect.value);
       state.autoKey = false;
+      syncAllSectionsMelodies(prevTonicPc, state.tonicPc);
       saveState();
       renderAll();
     });
 
     dom.keyModeSelect.addEventListener('change', function () {
+      pushHistory();
       state.modeKey = dom.keyModeSelect.value;
       state.autoKey = false;
+      syncAllSectionsMelodies(state.tonicPc, state.tonicPc);
       saveState();
       renderAll();
     });
 
     dom.autoKeyBtn.addEventListener('click', function () {
+      pushHistory();
       state.autoKey = !state.autoKey;
+      var prevTonicPc = state.tonicPc;
       if (state.autoKey && getActiveChordObjects().length > 0) {
         var det = Theory.detectKeyFromChords(getActiveChordObjects());
         state.tonicPc = det.tonicPc;
         state.modeKey = det.modeKey;
       }
+      syncAllSectionsMelodies(prevTonicPc, state.tonicPc);
       saveState();
       renderAll();
     });
@@ -8371,13 +8537,18 @@
       renderMelodyStudio();
       syncHeaderControls();
     });
+    if (dom.melodyStyleSelect) {
+      dom.melodyStyleSelect.addEventListener('change', function () {
+        melodySparkSeed = 0;
+      });
+    }
     dom.sparkMelodyBtn.addEventListener('click', function () {
       pushHistory();
       state.melodyCollapsed = false;
       var sec = getActiveSectionData();
       var chordObjs = getActiveChordObjects();
       var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
-      sec.melodyNotes = Melody.generateMelody(dom.melodyStyleSelect.value, chordObjs, analysis, state.octaveShift, getChordBeatsForSection(sec));
+      sec.melodyNotes = Melody.generateMelody(dom.melodyStyleSelect.value, chordObjs, analysis, state.octaveShift, getChordBeatsForSection(sec), melodySparkSeed++);
       sec.melodyGrid = 8;
       saveState();
       renderMelodyStudio();

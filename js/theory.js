@@ -1053,29 +1053,70 @@
 
   function getDiatonicHarmonyMidi(midiNote, scaleDegreeStep, tonicPc, modeKey, activeChordSym) {
     var mode = MODES[modeKey] || MODES.major;
-    var scale = mode.scale;
+    var baseScale = mode.scale;
     var step = typeof scaleDegreeStep === 'number' ? scaleDegreeStep : 2;
-    var rel = mod12(midiNote - tonicPc);
+    if (step === 0) return midiNote;
+    var parsedCh = activeChordSym ? (typeof activeChordSym === 'string' ? parseChord(activeChordSym) : activeChordSym) : null;
 
-    // If hovering over a chromatic/secondary chord's root, harmonize to that chord's true 3rd
-    if (activeChordSym && Math.abs(step) === 2) {
-      var parsedCh = typeof activeChordSym === 'string' ? parseChord(activeChordSym) : activeChordSym;
-      if (parsedCh && mod12(midiNote) === parsedCh.rootPc && parsedCh.chordTonePcs && parsedCh.chordTonePcs.length >= 2) {
-        var thirdPc = parsedCh.chordTonePcs[1];
-        var chOut = midiNote + (step >= 0 ? 1 : -1);
-        while (mod12(chOut) !== thirdPc) {
-          chOut += (step >= 0 ? 1 : -1);
-        }
-        while (chOut > 88) chOut -= 12;
-        return chOut;
+    function isSafeHarmPc(pcVal) {
+      if (!parsedCh || !parsedCh.chordTonePcs || !parsedCh.chordTonePcs.length) return true;
+      var p = mod12(pcVal);
+      var tones = parsedCh.chordTonePcs;
+      if (tones.indexOf(p) !== -1) return true;
+      if (tones.some(function (cp) { return mod12(p - cp) === 1; })) return false;
+      if (parsedCh.ext === 'sus4' || parsedCh.ext === '7sus4') {
+        if (p === mod12(parsedCh.rootPc + 3) || p === mod12(parsedCh.rootPc + 4)) return false;
+      } else if (parsedCh.ext !== '5') {
+        if (parsedCh.baseQuality === 'maj' && p === mod12(parsedCh.rootPc + 3)) return false;
+        if ((parsedCh.baseQuality === 'min' || parsedCh.baseQuality === 'dim') && p === mod12(parsedCh.rootPc + 4)) return false;
       }
+      var hasDom7H = tones.indexOf(mod12(parsedCh.rootPc + 10)) !== -1;
+      if ((parsedCh.baseQuality === 'min' || parsedCh.baseQuality === 'dim' || hasDom7H) && p === mod12(parsedCh.rootPc + 11)) {
+        return false;
+      }
+      return true;
     }
 
-    // Find closest scale degree index
+    // Build chord-inflected local scale pitch classes (2-pass: replace clashing neighbors first)
+    var localPcs = baseScale.map(function (iv) { return mod12(tonicPc + iv); });
+    if (parsedCh && parsedCh.chordTonePcs && parsedCh.chordTonePcs.length) {
+      for (var c = 0; c < parsedCh.chordTonePcs.length; c++) {
+        var ct = mod12(parsedCh.chordTonePcs[c]);
+        if (localPcs.indexOf(ct) !== -1) continue;
+        var repIdx = -1;
+        for (var s = 0; s < localPcs.length; s++) {
+          if (parsedCh.chordTonePcs.indexOf(localPcs[s]) === -1 &&
+              (mod12(localPcs[s] - ct) === 1 || mod12(ct - localPcs[s]) === 1) &&
+              !isSafeHarmPc(localPcs[s])) {
+            repIdx = s;
+            break;
+          }
+        }
+        if (repIdx === -1) {
+          for (var s2 = 0; s2 < localPcs.length; s2++) {
+            if (parsedCh.chordTonePcs.indexOf(localPcs[s2]) === -1 &&
+                (mod12(localPcs[s2] - ct) === 1 || mod12(ct - localPcs[s2]) === 1)) {
+              repIdx = s2;
+              break;
+            }
+          }
+        }
+        if (repIdx !== -1) localPcs[repIdx] = ct;
+        else localPcs.push(ct);
+      }
+    }
+    var localRel = [];
+    for (var r = 0; r < localPcs.length; r++) {
+      var relSemi = mod12(localPcs[r] - tonicPc);
+      if (localRel.indexOf(relSemi) === -1) localRel.push(relSemi);
+    }
+    localRel.sort(function (a, b) { return a - b; });
+
+    var rel = mod12(midiNote - tonicPc);
     var bestIdx = 0;
     var bestDist = 99;
-    for (var i = 0; i < scale.length; i++) {
-      var d = Math.abs(scale[i] - rel);
+    for (var i = 0; i < localRel.length; i++) {
+      var d = Math.abs(localRel[i] - rel);
       var wrapD = Math.min(d, 12 - d);
       if (wrapD < bestDist) {
         bestDist = wrapD;
@@ -1083,13 +1124,29 @@
       }
     }
 
-    var targetIdx = ((bestIdx + step) % scale.length + scale.length) % scale.length;
-    var targetPc = mod12(tonicPc + scale[targetIdx]);
+    var targetIdx = ((bestIdx + step) % localRel.length + localRel.length) % localRel.length;
+    var targetPc = mod12(tonicPc + localRel[targetIdx]);
     var out = midiNote + (step >= 0 ? 1 : -1);
     while (mod12(out) !== targetPc) {
       out += (step >= 0 ? 1 : -1);
     }
-    while (out > 88) out -= 12;
+
+    // Consonance guard: if diatonic +3rd lands on a b9/split-3rd clash against activeChordSym, snap to next consonant chord tone
+    if (parsedCh && parsedCh.chordTonePcs && parsedCh.chordTonePcs.length && !isSafeHarmPc(out)) {
+      var tones = parsedCh.chordTonePcs;
+      var dir = step >= 0 ? 1 : -1;
+      var cand = midiNote + dir * 2;
+      for (var k = 0; k < 12; k++) {
+        var probe = cand + dir * k;
+        if (tones.indexOf(mod12(probe)) !== -1 && mod12(probe) !== mod12(midiNote) && Math.abs(probe - midiNote) >= 2) {
+          out = probe;
+          break;
+        }
+      }
+    }
+
+    while (out > 96) out -= 12;
+    while (out < 36) out += 12;
     return out;
   }
 
@@ -1635,7 +1692,22 @@
       };
     }
 
-    var sorted = melodyNotes.slice().sort(function (a, b) { return a.step - b.step; });
+    var sorted = (melodyNotes || [])
+      .filter(function (n) { return n && typeof n.step === 'number' && n.step >= 0 && n.step < totalSteps; })
+      .sort(function (a, b) { return a.step - b.step; });
+    if (sorted.length === 0) {
+      return {
+        noteCount: 0,
+        hookScore: 0,
+        rangeSemitones: 0,
+        rangeLabel: 'Empty',
+        chordTonePct: 0,
+        motifScoreLabel: 'No motif yet',
+        climaxLabel: '—',
+        spacePct: 100,
+        coachTip: 'Tap Spark Hit Hook or Syllables → Melody to craft an AA\'BA vocal topline.'
+      };
+    }
     var minM = 127;
     var maxM = 0;
     var climaxStep = 0;

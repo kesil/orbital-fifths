@@ -471,7 +471,8 @@
           var nt = sec.melodyNotes[m];
           if (nt.step >= maxSteps) continue;
           var nStart = tickCursor + nt.step * ticksPerEighth;
-          var nEnd = nStart + Math.max(1, nt.len || 1) * ticksPerEighth - 20;
+          var maxEndTick = tickCursor + secTotalTicks - 20;
+          var nEnd = Math.max(nStart + 20, Math.min(maxEndTick, nStart + Math.max(1, nt.len || 1) * ticksPerEighth - 20));
           var pitch = Math.max(0, Math.min(127, nt.midi));
           var vel = Math.round((nt.vel || 0.8) * 110);
           melodyEvents.push({ tick: nStart, bytes: [0x91, pitch, vel] });
@@ -728,7 +729,8 @@
           var nt = sec.melodyNotes[m];
           if (nt.step >= maxSteps) continue;
           var nTime = timeCursor + nt.step * secPerSixteenth * 2;
-          var nDur = (nt.len || 1) * secPerSixteenth * 2 * 0.92;
+          var clampedLenW = Math.min(maxSteps - nt.step, Math.max(1, nt.len || 1));
+          var nDur = clampedLenW * secPerSixteenth * 2 * 0.92;
           Audio.scheduleMelodyNote(offline, leadDest, nt.midi, nTime, nDur, nt.vel || 0.82, songState.leadTimbre);
           if (useHarmonyWav && Theory.getDiatonicHarmonyMidi) {
             var mChordIdx = Theory.findChordIndexAtEighth ? Theory.findChordIndexAtEighth(secLayout, nt.step) : 0;
