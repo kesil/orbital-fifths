@@ -110,20 +110,32 @@
     if (tip.hint) el.setAttribute('data-tip-hint', tip.hint);
   }
 
-  function createWheel(container, onWedgeActivate, onBezelSelect) {
+  function createWheel(container, onWedgeActivate, onBezelSelect, opts) {
     container.innerHTML = '';
+    opts = opts || {};
+    var isZen = Boolean(opts.isZen);
+    var idPrefix = isZen ? 'zen-' : '';
+    var wedgeBaseCls = isZen ? 'zen-cof-wedge' : 'cof-wedge';
+    var labelBaseCls = isZen ? 'zen-cof-chord-label' : 'cof-chord-label';
+    var bezelBaseCls = isZen ? 'zen-cof-bezel-slot' : 'cof-bezel-slot';
+    var lastTouchInfo = { t: 0, x: -999, y: -999 };
+    function isSyntheticTouchGhost(ev) {
+      return (Date.now() - lastTouchInfo.t < 450) &&
+        Math.abs(ev.clientX - lastTouchInfo.x) < 14 &&
+        Math.abs(ev.clientY - lastTouchInfo.y) < 14;
+    }
 
     var svg = svgEl('svg', {
       viewBox: '0 0 760 760',
-      class: 'cof-svg',
+      class: isZen ? 'cof-svg zen-cof-svg' : 'cof-svg',
       role: 'group',
-      'aria-label': 'Interactive Circle of Fifths Instrument'
+      'aria-label': isZen ? 'Zen Interactive Circle of Fifths' : 'Interactive Circle of Fifths Instrument'
     }, container);
 
     // Defs for studio glow and radial backdrop
     var defs = svgEl('defs', {}, svg);
 
-    var bgGrad = svgEl('radialGradient', { id: 'cof-hub-grad', cx: '50%', cy: '50%', r: '50%' }, defs);
+    var bgGrad = svgEl('radialGradient', { id: idPrefix + 'cof-hub-grad', cx: '50%', cy: '50%', r: '50%' }, defs);
     svgEl('stop', { offset: '0%', 'stop-color': '#182236' }, bgGrad);
     svgEl('stop', { offset: '75%', 'stop-color': '#0f1624' }, bgGrad);
     svgEl('stop', { offset: '100%', 'stop-color': '#090d16' }, bgGrad);
@@ -139,20 +151,20 @@
       svgEl('stop', { offset: '38%', 'stop-color': innerHex }, g);
       svgEl('stop', { offset: '100%', 'stop-color': outerHex }, g);
     }
-    addRingGrad('cof-grad-tonic', '#3d3118', '#231c10');
-    addRingGrad('cof-grad-subdom', '#18364a', '#0f202e');
-    addRingGrad('cof-grad-dom', '#3e1e2b', '#23111a');
-    addRingGrad('cof-grad-borrowed', '#251d3b', '#141124');
-    addRingGrad('cof-grad-playing', '#6d4d14', '#3b2a0b');
+    addRingGrad(idPrefix + 'cof-grad-tonic', '#3d3118', '#231c10');
+    addRingGrad(idPrefix + 'cof-grad-subdom', '#18364a', '#0f202e');
+    addRingGrad(idPrefix + 'cof-grad-dom', '#3e1e2b', '#23111a');
+    addRingGrad(idPrefix + 'cof-grad-borrowed', '#251d3b', '#141124');
+    addRingGrad(idPrefix + 'cof-grad-playing', '#6d4d14', '#3b2a0b');
 
-    var glowFilter = svgEl('filter', { id: 'cof-glow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
+    var glowFilter = svgEl('filter', { id: idPrefix + 'cof-glow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
     svgEl('feGaussianBlur', { stdDeviation: '4', result: 'blur' }, glowFilter);
     var merge = svgEl('feMerge', {}, glowFilter);
     svgEl('feMergeNode', { in: 'blur' }, merge);
     svgEl('feMergeNode', { in: 'SourceGraphic' }, merge);
 
     var arrowMarker = svgEl('marker', {
-      id: 'constellation-arrow',
+      id: idPrefix + 'constellation-arrow',
       viewBox: '0 0 10 10',
       refX: '7',
       refY: '5',
@@ -162,22 +174,25 @@
     }, defs);
     svgEl('path', { d: 'M 0 1 L 10 5 L 0 9 z', fill: '#f5b841' }, arrowMarker);
 
+    // Rotatable outer + orbital group so key-zoomed view rotates selected key to 12 o'clock
+    var rotatableLayer = svgEl('g', { class: 'cof-rotatable-layer' }, svg);
+
     // Ambient outer aura ring
     svgEl('circle', {
       cx: CX,
       cy: CY,
       r: 372,
       class: 'cof-outer-aura'
-    }, svg);
+    }, rotatableLayer);
 
     // Layer 1: Key signature outer bezel (interactive key selector)
-    var bezelLayer = svgEl('g', { class: 'cof-bezel-layer' }, svg);
+    var bezelLayer = svgEl('g', { class: 'cof-bezel-layer' }, rotatableLayer);
     var bezelSlots = [];
     for (var b = 0; b < 12; b++) {
       var bCenter = -90 + b * 30;
       var slot = Theory.WHEEL_SLOTS[b];
       var gB = svgEl('g', {
-        class: 'cof-bezel-slot',
+        class: bezelBaseCls,
         tabindex: b === 0 ? '0' : '-1',
         role: 'button',
         'aria-label': 'Set key to ' + slot.major + ' (' + slot.keySig + ')'
@@ -207,6 +222,7 @@
             bTouch = { x: ev.clientX, y: ev.clientY, moved: false };
             return;
           }
+          if (isSyntheticTouchGhost(ev)) return;
           if (ev.button !== 0) return;
           ev.preventDefault();
           bezelSlots.forEach(function (bs) {
@@ -224,7 +240,11 @@
           if (ev.pointerType !== 'mouse' && bTouch) {
             var moved = bTouch.moved;
             bTouch = null;
-            if (!moved && onBezelSelect) onBezelSelect(slotIdx);
+            if (!moved) {
+              if (ev.cancelable) ev.preventDefault();
+              lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+              if (onBezelSelect) onBezelSelect(slotIdx);
+            }
           }
         });
         bezelEl.addEventListener('pointercancel', function () {
@@ -246,11 +266,11 @@
         });
       })(b, gB);
 
-      bezelSlots.push({ group: gB, text: txtB, index: b });
+      bezelSlots.push({ group: gB, text: txtB, pos: posB, index: b });
     }
 
     // Layer 2: Wedges (Major, Minor, Diminished)
-    var wedgesLayer = svgEl('g', { class: 'cof-wedges-layer' }, svg);
+    var wedgesLayer = svgEl('g', { class: 'cof-wedges-layer' }, rotatableLayer);
     var wedgeRefs = {};
 
     var ringOrder = [
@@ -269,7 +289,7 @@
         var id = ringKey + '-' + i;
 
         var g = svgEl('g', {
-          class: 'cof-wedge cof-ring-' + ringKey,
+          class: wedgeBaseCls + ' cof-ring-' + ringKey,
           'data-ring': ringKey,
           'data-index': String(i),
           tabindex: (ringKey === 'major' && i === 0) ? '0' : '-1',
@@ -291,7 +311,7 @@
         var labelText = svgEl('text', {
           x: lblPos.x.toFixed(2),
           y: lblPos.y.toFixed(2),
-          class: 'cof-chord-label cof-label-' + ringKey,
+          class: labelBaseCls + ' cof-label-' + ringKey,
           'text-anchor': 'middle',
           'dominant-baseline': 'central'
         }, g);
@@ -323,6 +343,7 @@
               state.timer = setTimeout(function () {
                 if (!state.moved && touchState === state) {
                   state.longPressed = true;
+                  lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
                   triggerFlash();
                   onWedgeActivate(rKey, idx, { auditionOnly: true, isLongPress: true, event: ev });
                 }
@@ -330,6 +351,7 @@
               touchState = state;
               return;
             }
+            if (isSyntheticTouchGhost(ev)) return;
             if (ev.button === 2) {
               ev.preventDefault();
               triggerFlash();
@@ -368,10 +390,14 @@
               st.timer = null;
             }
             if (st.longPressed) {
+              if (ev.cancelable) ev.preventDefault();
+              lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
               if (Audio && Audio.ensureContext) Audio.ensureContext();
               return;
             }
             if (!st.moved) {
+              if (ev.cancelable) ev.preventDefault();
+              lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
               triggerFlash();
               onWedgeActivate(rKey, idx, { auditionOnly: false, event: ev });
             }
@@ -423,13 +449,15 @@
           path: pathEl,
           gravityArc: gravityArc,
           labelText: labelText,
-          romanText: romanText
+          romanText: romanText,
+          lblPos: lblPos,
+          romPos: romPos
         };
       }
     }
 
     // Layer 3: Diatonic Harmonic Window Contour Overlay (non-pointer-blocking)
-    var windowLayer = svgEl('g', { class: 'cof-window-layer', 'pointer-events': 'none' }, svg);
+    var windowLayer = svgEl('g', { class: 'cof-window-layer', 'pointer-events': 'none' }, rotatableLayer);
     var harmonicWindowHalo = svgEl('path', {
       d: createHarmonicWindowPath(0),
       class: 'cof-harmonic-window-halo'
@@ -437,33 +465,33 @@
     var harmonicWindowPath = svgEl('path', {
       d: createHarmonicWindowPath(0),
       class: 'cof-harmonic-window',
-      filter: 'url(#cof-glow)'
+      filter: 'url(#' + idPrefix + 'cof-glow)'
     }, windowLayer);
 
-    // Layer 4: Inner Constellation Hub & Readout
-    var hubLayer = svgEl('g', { class: 'cof-hub-layer' }, svg);
-    svgEl('circle', {
+    // Layer 4: Inner Constellation Hub & Readout (geometry rotates with wheel, typography stays upright)
+    var hubBackdropCircle = svgEl('circle', {
       cx: CX,
       cy: CY,
       r: 118,
-      fill: 'url(#cof-hub-grad)',
+      fill: 'url(#' + idPrefix + 'cof-hub-grad)',
       class: 'cof-hub-backdrop'
-    }, hubLayer);
+    }, svg);
+    var hubGeoLayer = svgEl('g', { class: 'cof-hub-geo-layer', 'pointer-events': 'none' }, rotatableLayer);
     svgEl('circle', {
       cx: CX,
       cy: CY,
       r: 104,
       class: 'cof-constellation-orbit'
-    }, hubLayer);
+    }, hubGeoLayer);
 
     var chordPolygon = svgEl('polygon', {
       points: '',
       class: 'cof-chord-polygon',
       'pointer-events': 'none'
-    }, hubLayer);
+    }, hubGeoLayer);
 
-    var constellationPathsLayer = svgEl('g', { class: 'cof-constellation-paths', 'pointer-events': 'none' }, hubLayer);
-    var orbitalNodesLayer = svgEl('g', { class: 'cof-orbital-nodes', 'pointer-events': 'none' }, hubLayer);
+    var constellationPathsLayer = svgEl('g', { class: 'cof-constellation-paths', 'pointer-events': 'none' }, hubGeoLayer);
+    var orbitalNodesLayer = svgEl('g', { class: 'cof-orbital-nodes', 'pointer-events': 'none' }, hubGeoLayer);
 
     var orbitalDots = [];
     for (var o = 0; o < 12; o++) {
@@ -476,6 +504,8 @@
       }, orbitalNodesLayer);
       orbitalDots.push({ el: dot, pos: oPos });
     }
+
+    var hubLayer = svgEl('g', { class: 'cof-hub-layer' }, svg);
 
     // Frosted center medallion shields hub typography from crossing polygon & constellation lines
     svgEl('circle', {
@@ -516,7 +546,7 @@
     hubNotesText.textContent = '';
 
     var hubKeyGroup = svgEl('g', {
-      id: 'cof-hub-key',
+      id: idPrefix + 'cof-hub-key',
       class: 'cof-hub-key-group',
       tabindex: '0',
       role: 'button',
@@ -539,18 +569,22 @@
     }, hubKeyGroup);
     hubKeyText.textContent = 'KEY OF C MAJOR';
 
-    function openKeyModulateModal() {
+    function handleHubKeyActivation() {
+      if (typeof opts.onHubKeyClick === 'function') {
+        opts.onHubKeyClick();
+        return;
+      }
       var modBtn = document.getElementById('modulate-btn');
       if (modBtn) modBtn.click();
     }
     hubKeyGroup.addEventListener('click', function () {
-      openKeyModulateModal();
+      handleHubKeyActivation();
     });
     hubKeyGroup.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
         ev.stopPropagation();
-        openKeyModulateModal();
+        handleHubKeyActivation();
       }
     });
 
@@ -561,6 +595,14 @@
       var playingChordIdx = typeof state.playingChordIdx === 'number' ? state.playingChordIdx : -1;
       var nextSuggestions = state.nextSuggestions || [];
       var extMode = state.extMode || 'triad';
+      var zoomToKey = Boolean(state.zoomToKey);
+      var rotDeg = zoomToKey ? -(analysis.kCenter * 30) : 0;
+
+      svg.setAttribute('viewBox', zoomToKey ? '64 4 632 456' : '0 0 760 760');
+      svg.classList.toggle('is-key-zoomed', zoomToKey);
+      rotatableLayer.setAttribute('transform', rotDeg ? ('rotate(' + rotDeg + ' ' + CX + ' ' + CY + ')') : '');
+      hubNotesText.setAttribute('y', String(zoomToKey ? (CY + 42) : (CY + 48)));
+      if (hubBackdropCircle) hubBackdropCircle.setAttribute('r', '118');
 
       // Update key bezel active tonic marker + roving tabindex + generous theory tooltip
       var tonicIdx = Theory.getWheelIndexForPc(analysis.tonicPc);
@@ -569,6 +611,11 @@
         bezelSlots[b].group.classList.toggle('is-tonic-slot', b === tonicIdx);
         bezelSlots[b].group.setAttribute('tabindex', b === tonicIdx ? '0' : '-1');
         bezelSlots[b].group.setAttribute('aria-pressed', b === tonicIdx ? 'true' : 'false');
+        if (rotDeg) {
+          bezelSlots[b].text.setAttribute('transform', 'rotate(' + (-rotDeg) + ' ' + bezelSlots[b].pos.x.toFixed(2) + ' ' + bezelSlots[b].pos.y.toFixed(2) + ')');
+        } else {
+          bezelSlots[b].text.removeAttribute('transform');
+        }
         if (Theory.getBezelTheoryTooltip) {
           setTipAttrs(bezelSlots[b].group, Theory.getBezelTheoryTooltip(b, analysis.tonicPc, analysis.modeKey));
         }
@@ -578,7 +625,9 @@
         setTipAttrs(hubKeyGroup, Theory.getKeyTheoryTooltip(analysis.tonicPc, analysis.modeKey));
       }
       var modeNameObj = (Theory.MODES && Theory.MODES[analysis.modeKey]) ? Theory.MODES[analysis.modeKey] : { name: 'Major' };
-      hubKeyGroup.setAttribute('aria-label', 'Active key: ' + analysis.tonicName + ' ' + modeNameObj.name + '. Activate to modulate or change key.');
+      hubKeyGroup.setAttribute('aria-label', isZen
+        ? ('Active key: ' + analysis.tonicName + ' ' + modeNameObj.name + '. Tap to toggle wheel zoom.')
+        : ('Active key: ' + analysis.tonicName + ' ' + modeNameObj.name + '. Activate to modulate or change key.'));
 
       // Center hub constellation & geometry tooltip
       setTipAttrs(hubLayer, {
@@ -640,6 +689,13 @@
         var sugRank = suggestionMap[wInfo.id] || 0;
         ref.labelText.textContent = displaySymbol;
         ref.romanText.textContent = wInfo.roman;
+        if (rotDeg) {
+          ref.labelText.setAttribute('transform', 'rotate(' + (-rotDeg) + ' ' + ref.lblPos.x.toFixed(2) + ' ' + ref.lblPos.y.toFixed(2) + ')');
+          ref.romanText.setAttribute('transform', 'rotate(' + (-rotDeg) + ' ' + ref.romPos.x.toFixed(2) + ' ' + ref.romPos.y.toFixed(2) + ')');
+        } else {
+          ref.labelText.removeAttribute('transform');
+          ref.romanText.removeAttribute('transform');
+        }
         ref.group.setAttribute(
           'aria-label',
           displaySymbol + ' (' + wInfo.roman + ', ' +
@@ -704,7 +760,7 @@
         svgEl('path', {
           d: dAttr,
           class: 'cof-constellation-arc' + (isSegPlaying ? ' is-playing' : ''),
-          'marker-end': 'url(#constellation-arrow)'
+          'marker-end': 'url(#' + idPrefix + 'constellation-arrow)'
         }, constellationPathsLayer);
       }
 
@@ -733,13 +789,17 @@
           r: String(badgeR),
           class: 'cof-step-badge-bg' + (grp.isPlaying ? ' is-playing' : '')
         }, constellationPathsLayer);
-        var stepTxt = svgEl('text', {
+        var txtAttrs = {
           x: grp.pt.x.toFixed(1),
           y: grp.pt.y.toFixed(1),
           class: 'cof-step-badge-text',
           'text-anchor': 'middle',
           'dominant-baseline': 'central'
-        }, constellationPathsLayer);
+        };
+        if (rotDeg) {
+          txtAttrs.transform = 'rotate(' + (-rotDeg) + ' ' + grp.pt.x.toFixed(1) + ' ' + grp.pt.y.toFixed(1) + ')';
+        }
+        var stepTxt = svgEl('text', txtAttrs, constellationPathsLayer);
         stepTxt.textContent = badgeLabel;
       }
 

@@ -626,12 +626,15 @@ button.bpm-readout:hover {
   stroke-width: 1.5;
 }
 
-.cof-bezel-slot {
+.cof-bezel-slot,
+.zen-cof-bezel-slot {
   cursor: pointer;
   outline: none;
 }
 .cof-bezel-slot:hover .cof-bezel-arc,
-.cof-bezel-slot:focus-visible .cof-bezel-arc {
+.cof-bezel-slot:focus-visible .cof-bezel-arc,
+.zen-cof-bezel-slot:hover .cof-bezel-arc,
+.zen-cof-bezel-slot:focus-visible .cof-bezel-arc {
   fill: rgba(245, 184, 65, 0.16);
   stroke: rgba(245, 184, 65, 0.5);
 }
@@ -641,26 +644,30 @@ button.bpm-readout:hover {
   stroke-width: 1;
   transition: fill 0.2s, stroke 0.2s;
 }
-.cof-bezel-slot.is-key-center .cof-bezel-arc {
+.cof-bezel-slot.is-key-center .cof-bezel-arc,
+.zen-cof-bezel-slot.is-key-center .cof-bezel-arc {
   fill: rgba(56, 189, 248, 0.12);
 }
-.cof-bezel-slot.is-tonic-slot .cof-bezel-arc {
+.cof-bezel-slot.is-tonic-slot .cof-bezel-arc,
+.zen-cof-bezel-slot.is-tonic-slot .cof-bezel-arc {
   fill: rgba(245, 184, 65, 0.22);
   stroke: rgba(245, 184, 65, 0.65);
 }
 .cof-bezel-text {
-  fill: #94a3b8;
+  fill: #cbd5e1;
   font-size: 12.5px;
   font-weight: 700;
   font-family: var(--font-mono);
   pointer-events: none;
 }
-.cof-bezel-slot.is-tonic-slot .cof-bezel-text {
+.cof-bezel-slot.is-tonic-slot .cof-bezel-text,
+.zen-cof-bezel-slot.is-tonic-slot .cof-bezel-text {
   fill: var(--gold);
   font-weight: 800;
 }
 
-.cof-wedge {
+.cof-wedge,
+.zen-cof-wedge {
   cursor: pointer;
   outline: none;
 }
@@ -673,35 +680,59 @@ button.bpm-readout:hover {
   transform-origin: 380px 380px;
 }
 
-.cof-wedge.is-non-diatonic .cof-wedge-bg {
+.cof-wedge.is-non-diatonic .cof-wedge-bg,
+.zen-cof-wedge.is-non-diatonic .cof-wedge-bg {
   fill: #131926;
 }
 .cof-wedge.is-non-diatonic .cof-chord-label {
   fill: #8d9cb3;
 }
-.cof-wedge.is-non-diatonic .cof-roman-label {
-  fill: #8fa1b8;
+.zen-cof-wedge.is-non-diatonic .zen-cof-chord-label {
+  fill: #cbd5e1;
+}
+.cof-wedge.is-non-diatonic .cof-roman-label,
+.zen-cof-wedge.is-non-diatonic .cof-roman-label {
+  fill: #94a3b8;
 }
 
 .cof-wedge.is-diatonic.func-tonic .cof-wedge-bg {
   fill: url(#cof-grad-tonic);
   stroke: rgba(245, 184, 65, 0.52);
 }
+.zen-cof-wedge.is-diatonic.func-tonic .cof-wedge-bg {
+  fill: url(#zen-cof-grad-tonic);
+  stroke: rgba(245, 184, 65, 0.58);
+}
 .cof-wedge.is-diatonic.func-subdominant .cof-wedge-bg {
   fill: url(#cof-grad-subdom);
   stroke: rgba(56, 189, 248, 0.52);
 }
+.zen-cof-wedge.is-diatonic.func-subdominant .cof-wedge-bg {
+  fill: url(#zen-cof-grad-subdom);
+  stroke: rgba(56, 189, 248, 0.58);
+}
 .cof-wedge.is-diatonic.func-dominant .cof-wedge-bg {
   fill: url(#cof-grad-dom);
   stroke: rgba(251, 113, 133, 0.52);
+}
+.zen-cof-wedge.is-diatonic.func-dominant .cof-wedge-bg {
+  fill: url(#zen-cof-grad-dom);
+  stroke: rgba(251, 113, 133, 0.58);
 }
 .cof-wedge.is-non-diatonic.func-borrowed .cof-wedge-bg,
 .cof-wedge.is-non-diatonic.func-secondary .cof-wedge-bg {
   fill: url(#cof-grad-borrowed);
   stroke: rgba(167, 139, 250, 0.28);
 }
+.zen-cof-wedge.is-non-diatonic.func-borrowed .cof-wedge-bg,
+.zen-cof-wedge.is-non-diatonic.func-secondary .cof-wedge-bg {
+  fill: url(#zen-cof-grad-borrowed);
+  stroke: rgba(167, 139, 250, 0.36);
+}
 .cof-wedge.is-non-diatonic.func-borrowed .cof-roman-label,
-.cof-wedge.is-non-diatonic.func-secondary .cof-roman-label {
+.cof-wedge.is-non-diatonic.func-secondary .cof-roman-label,
+.zen-cof-wedge.is-non-diatonic.func-borrowed .cof-roman-label,
+.zen-cof-wedge.is-non-diatonic.func-secondary .cof-roman-label {
   fill: #c4b5fd;
 }
 
@@ -716,23 +747,31 @@ button.bpm-readout:hover {
 .cof-wedge.is-non-diatonic.func-borrowed:hover .cof-wedge-bg,
 .cof-wedge.is-non-diatonic.func-secondary:hover .cof-wedge-bg,
 .cof-wedge.is-non-diatonic.func-borrowed.is-in-progression .cof-wedge-bg,
-.cof-wedge.is-non-diatonic.func-secondary.is-in-progression .cof-wedge-bg {
+.cof-wedge.is-non-diatonic.func-secondary.is-in-progression .cof-wedge-bg,
+.zen-cof-wedge.is-non-diatonic.func-borrowed:hover .cof-wedge-bg,
+.zen-cof-wedge.is-non-diatonic.func-secondary:hover .cof-wedge-bg,
+.zen-cof-wedge.is-non-diatonic.func-borrowed.is-in-progression .cof-wedge-bg,
+.zen-cof-wedge.is-non-diatonic.func-secondary.is-in-progression .cof-wedge-bg {
   fill: #2c2448;
   stroke: rgba(167, 139, 250, 0.68);
 }
 
 .cof-wedge:hover .cof-wedge-bg,
-.cof-wedge:focus-visible .cof-wedge-bg {
+.cof-wedge:focus-visible .cof-wedge-bg,
+.zen-cof-wedge:hover .cof-wedge-bg,
+.zen-cof-wedge:focus-visible .cof-wedge-bg {
   filter: brightness(1.26);
   stroke: rgba(255, 255, 255, 0.55);
 }
 
-.cof-wedge.is-in-progression .cof-wedge-bg {
+.cof-wedge.is-in-progression .cof-wedge-bg,
+.zen-cof-wedge.is-in-progression .cof-wedge-bg {
   stroke: rgba(245, 184, 65, 0.85);
   stroke-width: 2;
 }
 
-.cof-wedge.is-selected .cof-wedge-bg {
+.cof-wedge.is-selected .cof-wedge-bg,
+.zen-cof-wedge.is-selected .cof-wedge-bg {
   fill: #3d2e12;
   stroke: var(--gold);
   stroke-width: 2.5;
@@ -743,8 +782,14 @@ button.bpm-readout:hover {
   stroke: #ffe08a;
   stroke-width: 3.4;
 }
+.zen-cof-wedge.is-playing .cof-wedge-bg {
+  fill: url(#zen-cof-grad-playing);
+  stroke: #ffe08a;
+  stroke-width: 3.4;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .cof-wedge.is-playing .cof-wedge-bg {
+  .cof-wedge.is-playing .cof-wedge-bg,
+  .zen-cof-wedge.is-playing .cof-wedge-bg {
     animation: cofPlayingPulse 0.9s ease-in-out infinite alternate;
   }
   @keyframes cofPlayingPulse {
@@ -753,7 +798,8 @@ button.bpm-readout:hover {
   }
 }
 
-.cof-wedge.is-pressed .cof-wedge-bg {
+.cof-wedge.is-pressed .cof-wedge-bg,
+.zen-cof-wedge.is-pressed .cof-wedge-bg {
   transform: scale(0.985);
   filter: brightness(1.45);
 }
@@ -766,10 +812,12 @@ button.bpm-readout:hover {
   pointer-events: none;
   transition: stroke 0.2s;
 }
-.cof-wedge.is-suggested .cof-gravity-arc {
+.cof-wedge.is-suggested .cof-gravity-arc,
+.zen-cof-wedge.is-suggested .cof-gravity-arc {
   stroke: rgba(52, 211, 153, 0.72);
 }
-.cof-wedge.is-suggested-top .cof-gravity-arc {
+.cof-wedge.is-suggested-top .cof-gravity-arc,
+.zen-cof-wedge.is-suggested-top .cof-gravity-arc {
   stroke: #34d399;
   stroke-width: 5;
   animation: pulseGravity 1.6s ease-in-out infinite;
@@ -780,7 +828,8 @@ button.bpm-readout:hover {
   50% { opacity: 0.4; }
 }
 
-.cof-chord-label {
+.cof-chord-label,
+.zen-cof-chord-label {
   fill: #f8fafc;
   font-weight: 800;
   pointer-events: none;
@@ -811,10 +860,14 @@ button.bpm-readout:hover {
   font-size: 11px;
 }
 
-.cof-wedge.is-diatonic.func-tonic .cof-roman-label { fill: var(--gold); }
-.cof-wedge.is-diatonic.func-subdominant .cof-roman-label { fill: var(--cyan); }
-.cof-wedge.is-diatonic.func-dominant .cof-roman-label { fill: var(--coral); }
-.cof-wedge.is-playing .cof-roman-label { fill: #fef08a; }
+.cof-wedge.is-diatonic.func-tonic .cof-roman-label,
+.zen-cof-wedge.is-diatonic.func-tonic .cof-roman-label { fill: var(--gold); }
+.cof-wedge.is-diatonic.func-subdominant .cof-roman-label,
+.zen-cof-wedge.is-diatonic.func-subdominant .cof-roman-label { fill: var(--cyan); }
+.cof-wedge.is-diatonic.func-dominant .cof-roman-label,
+.zen-cof-wedge.is-diatonic.func-dominant .cof-roman-label { fill: var(--coral); }
+.cof-wedge.is-playing .cof-roman-label,
+.zen-cof-wedge.is-playing .cof-roman-label { fill: #fef08a; }
 
 .cof-harmonic-window {
   fill: none;
@@ -4241,8 +4294,8 @@ html.is-zen-view body {
   width: 100%;
   max-width: 960px;
   margin: 0 auto;
-  grid-template-rows: auto auto minmax(0, 1.45fr) minmax(0, 0.72fr) auto;
-  gap: clamp(5px, 1vh, 10px);
+  grid-template-rows: auto auto minmax(0, 1.38fr) auto minmax(88px, 0.62fr);
+  gap: clamp(4px, 0.8vh, 8px);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -4614,4 +4667,417 @@ html.is-zen-view body {
 .zen-prog-pill:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
+}
+
+/* Zen v18: Zoomed-Key Circle of Fifths, Melody Bar & Key-Highlighted Bottom Keyboard */
+.zen-wheel-stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, rgba(24, 34, 54, 0.74) 0%, rgba(11, 15, 24, 0.94) 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.zen-wheel-container {
+  width: 100%;
+  height: 100%;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+}
+
+.zen-cof-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  touch-action: manipulation;
+}
+
+.zen-wheel-corner {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.zen-wheel-corner.is-top-left { top: 5px; left: 5px; }
+.zen-wheel-corner.is-top-right { top: 5px; right: 5px; }
+.zen-wheel-corner.is-bottom-left { bottom: 5px; left: 5px; }
+.zen-wheel-corner.is-bottom-right { bottom: 5px; right: 5px; }
+
+.zen-corner-pill {
+  pointer-events: auto;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(13, 19, 31, 0.92);
+  border: 1px solid var(--border-strong);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.zen-corner-pill:hover {
+  border-color: var(--cyan);
+}
+.zen-corner-pill.is-zoom {
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+.zen-corner-pill.is-active {
+  background: var(--gold-soft);
+  border-color: rgba(245, 184, 65, 0.72);
+  color: #fde68a;
+}
+
+.zen-melody-bar {
+  background: rgba(13, 18, 29, 0.92);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.zen-melody-toolbar {
+  display: grid;
+  grid-template-columns: 1.05fr 1.1fr 1.15fr 0.92fr 36px;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.zen-mel-btn {
+  min-height: 30px;
+  height: 30px;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #162032;
+  border: 1px solid var(--border-strong);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+.zen-mel-btn:hover {
+  border-color: var(--cyan);
+}
+.zen-mel-btn.is-play {
+  background: linear-gradient(135deg, #f5b841, #e09619);
+  border-color: #fde68a;
+  color: #0b0e14;
+}
+.zen-mel-btn.is-play.is-playing {
+  background: var(--coral);
+  border-color: #fecdd3;
+  color: #0b0e14;
+}
+.zen-mel-btn.is-spark {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+.zen-mel-btn.is-active {
+  background: rgba(225, 29, 72, 0.28);
+  border-color: var(--coral);
+  color: #fecdd3;
+}
+.zen-mel-btn.is-danger {
+  background: rgba(127, 29, 29, 0.35);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+.zen-mel-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.zen-melody-steps {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  height: 30px;
+  min-width: 0;
+}
+
+.zen-mel-step {
+  position: relative;
+  min-width: 0;
+  height: 30px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: #0f1624;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.zen-mel-step.is-beat-down {
+  border-left: 2px solid rgba(245, 184, 65, 0.5);
+}
+.zen-mel-step.has-note {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.2);
+  color: #ffffff;
+}
+.zen-mel-step.has-note.is-chord-tone {
+  border-color: var(--gold);
+  background: rgba(245, 184, 65, 0.24);
+  color: #fef08a;
+}
+.zen-mel-step.is-sustain {
+  border-style: dashed;
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+.zen-mel-step.is-playhead {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+.zen-step-contour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(245, 184, 65, 0.24);
+  pointer-events: none;
+}
+.zen-step-lbl {
+  position: relative;
+  z-index: 1;
+}
+
+.zen-keyboard-box {
+  background: #0b101b;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 4px 6px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.zen-kb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 22px;
+  min-width: 0;
+}
+
+.zen-kb-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.zen-leg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.zen-leg-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.zen-leg-dot.is-tonic { background: #34d399; }
+.zen-leg-dot.is-chord { background: #f5b841; }
+.zen-leg-dot.is-key { background: #38bdf8; }
+.zen-leg-dot.is-out { background: #283347; border: 1px solid #64748b; }
+
+.zen-kb-oct {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.zen-oct-btn {
+  min-width: 34px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #162032;
+  border: 1px solid var(--border-strong);
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+.zen-oct-btn:hover {
+  border-color: var(--cyan);
+}
+.zen-oct-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.zen-piano {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 62px;
+  width: 100%;
+  display: flex;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.zen-piano-key.is-white {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+  position: relative;
+  border-radius: 0 0 7px 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 1px 4px;
+  gap: 1px;
+  border: 1px solid #0f172a;
+}
+.zen-piano-key.is-white.is-out-of-key {
+  background: linear-gradient(180deg, #283347 0%, #1c2536 100%);
+  color: #cbd5e1;
+}
+.zen-piano-key.is-white.is-usable-key {
+  background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0b0e14;
+  box-shadow: inset 0 -5px 0 #0284c7;
+}
+.zen-piano-key.is-white.is-chord-tone {
+  background: linear-gradient(180deg, #fef9c3 0%, #fde68a 100%);
+  color: #0b0e14;
+  box-shadow: inset 0 -5px 0 #d97706;
+}
+.zen-piano-key.is-white.is-tonic {
+  background: linear-gradient(180deg, #d1fae5 0%, #6ee7b7 100%);
+  color: #06140e;
+  box-shadow: inset 0 -6px 0 #059669;
+}
+
+.zen-piano-key.is-black {
+  position: absolute;
+  top: 0;
+  height: 58%;
+  z-index: 3;
+  border-radius: 0 0 5px 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 1px 4px;
+  gap: 1px;
+  border: 1px solid #020617;
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.65);
+}
+.zen-piano-key.is-black.is-out-of-key {
+  background: linear-gradient(180deg, #111622 0%, #070a11 100%);
+  color: #94a3b8;
+}
+.zen-piano-key.is-black.is-usable-key {
+  background: linear-gradient(180deg, #0c4a6e 0%, #0369a1 100%);
+  border-color: #38bdf8;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 -4px 0 #38bdf8;
+  color: #f0f9ff;
+}
+.zen-piano-key.is-black.is-chord-tone {
+  background: linear-gradient(180deg, #78350f 0%, #b45309 100%);
+  border-color: #fbbf24;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 -4px 0 #fbbf24;
+  color: #fef9c3;
+}
+.zen-piano-key.is-black.is-tonic {
+  background: linear-gradient(180deg, #064e3b 0%, #047857 100%);
+  border-color: #34d399;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 -4px 0 #34d399;
+  color: #ecfdf5;
+}
+
+.zen-piano-key.is-active,
+.zen-piano-key.is-playing {
+  background: #f5b841 !important;
+  color: #0b0e14 !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(245, 184, 65, 0.65) !important;
+}
+.zen-piano-key.is-active span,
+.zen-piano-key.is-playing span {
+  color: #0b0e14 !important;
+}
+
+.zen-kb-deg {
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+}
+.zen-kb-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.zen-piano-key.is-black .zen-kb-deg {
+  font-size: 8px;
+}
+.zen-piano-key.is-black .zen-kb-name {
+  font-size: 9.5px;
+}
+
+.zen-corner-pill:focus-visible,
+.zen-mel-btn:focus-visible,
+.zen-mel-step:focus-visible,
+.zen-oct-btn:focus-visible,
+.zen-piano-key:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.zen-cof-wedge:focus-visible .cof-wedge-bg,
+.zen-cof-bezel-slot:focus-visible .cof-bezel-arc {
+  stroke: #ffffff;
+  stroke-width: 3px;
 }

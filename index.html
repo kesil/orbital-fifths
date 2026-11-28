@@ -657,6 +657,7 @@
 
     <!-- Single-Screen Zero-Scroll Easy-Touch Zen Mode Stage -->
     <section id="zen-stage" class="zen-stage" aria-label="Zen Mode single-screen touch studio">
+      <!-- Row 1: Key, Mode, BPM & Exit -->
       <div class="zen-top-bar">
         <select id="zen-key-select" class="studio-select zen-select" aria-label="Zen key root"></select>
         <select id="zen-mode-select" class="studio-select zen-select" aria-label="Zen scale mode">
@@ -675,6 +676,7 @@
         <button id="zen-exit-btn" type="button" class="zen-exit-btn" aria-label="Exit Zen mode to full studio" title="Return to full studio (Esc)">✕</button>
       </div>
 
+      <!-- Row 2: Section Cycler + Active Chord Loop Pills + Undo / Clear -->
       <div class="zen-prog-row">
         <button id="zen-section-btn" type="button" class="zen-sec-pill" aria-label="Cycle song section">Verse</button>
         <div id="zen-prog-strip" class="zen-prog-strip" role="group" aria-label="Active chord loop"></div>
@@ -684,17 +686,52 @@
         </div>
       </div>
 
-      <div id="zen-chord-pads" class="zen-chord-pads" role="group" aria-label="Zen harmonic touch pads"></div>
+      <!-- Row 3: Key-Zoomed Circle of Fifths with 1-Tap Zoom Out / Zoom In & Corner Controls -->
+      <div id="zen-wheel-stage" class="zen-wheel-stage">
+        <div class="zen-wheel-corner is-top-left">
+          <button id="zen-pad-mode-btn" type="button" class="zen-corner-pill is-active" aria-pressed="true" aria-label="Toggle chord build or jam mode">+ Build</button>
+          <button id="zen-7ths-btn" type="button" class="zen-corner-pill" aria-pressed="false" aria-label="Toggle lush seventh chords">7ths</button>
+        </div>
+        <div class="zen-wheel-corner is-top-right">
+          <button id="zen-zoom-btn" type="button" class="zen-corner-pill is-zoom" aria-pressed="true" aria-label="Zoom out to full Circle of Fifths or zoom in on selected key">🔍 Full Wheel</button>
+        </div>
+        <div id="zen-wheel-container" class="zen-wheel-container"></div>
+        <div class="zen-wheel-corner is-bottom-left">
+          <button id="zen-groove-btn" type="button" class="zen-corner-pill" aria-label="Cycle drum groove">🥁 Pop</button>
+        </div>
+        <div class="zen-wheel-corner is-bottom-right">
+          <button id="zen-sound-btn" type="button" class="zen-corner-pill" aria-label="Cycle instrument sound">🎹 Felt</button>
+        </div>
+      </div>
 
-      <div id="zen-melody-ribbon" class="zen-melody-ribbon" role="group" aria-label="Zen consonant melody touch ribbon"></div>
+      <!-- Row 4: Compact Melody Element (Transport + Spark + 8-Step Interactive Bar Melody Strip) -->
+      <div id="zen-melody-bar" class="zen-melody-bar" role="group" aria-label="Zen melody phrase studio">
+        <div class="zen-melody-toolbar">
+          <button id="zen-play-btn" type="button" class="zen-mel-btn is-play" aria-label="Play or stop loop">▶ Loop</button>
+          <button id="zen-spark-btn" type="button" class="zen-mel-btn is-spark" aria-label="Spark chords, beat, and melody">✦ Spark</button>
+          <button id="zen-melody-spark-btn" type="button" class="zen-mel-btn" aria-label="Generate new melody for current chords">✦ Melody</button>
+          <button id="zen-melody-rec-btn" type="button" class="zen-mel-btn" aria-pressed="false" aria-label="Toggle keyboard step recording into melody">● Rec</button>
+          <button id="zen-melody-clear-btn" type="button" class="zen-mel-btn is-danger" aria-label="Clear melody notes">✕</button>
+        </div>
+        <div id="zen-melody-steps" class="zen-melody-steps" role="group" aria-label="Active bar 8-step melody notes"></div>
+      </div>
 
-      <div class="zen-action-dock" role="group" aria-label="Zen performance controls">
-        <button id="zen-play-btn" type="button" class="zen-dock-btn is-play" aria-label="Play or stop loop">▶ Loop</button>
-        <button id="zen-spark-btn" type="button" class="zen-dock-btn is-spark" aria-label="Spark instant chords, beat, and melody">✦ Spark</button>
-        <button id="zen-pad-mode-btn" type="button" class="zen-dock-btn" aria-pressed="true" aria-label="Toggle chord pad build or jam mode">+ Build</button>
-        <button id="zen-7ths-btn" type="button" class="zen-dock-btn" aria-pressed="false" aria-label="Toggle lush seventh chords">7ths</button>
-        <button id="zen-groove-btn" type="button" class="zen-dock-btn" aria-label="Cycle drum groove">🥁 Pop</button>
-        <button id="zen-sound-btn" type="button" class="zen-dock-btn" aria-label="Cycle instrument sound">🎹 Felt</button>
+      <!-- Row 5: Bottom Playable Keyboard with Usable-Key Highlighting -->
+      <div id="zen-keyboard-box" class="zen-keyboard-box" role="group" aria-label="Zen key-highlighted playable keyboard">
+        <div class="zen-kb-header">
+          <div class="zen-kb-legend" aria-hidden="true">
+            <span class="zen-leg-chip"><i class="zen-leg-dot is-tonic"></i>Home</span>
+            <span class="zen-leg-chip"><i class="zen-leg-dot is-chord"></i>Chord</span>
+            <span class="zen-leg-chip"><i class="zen-leg-dot is-key"></i>In Key</span>
+            <span class="zen-leg-chip"><i class="zen-leg-dot is-out"></i>Out</span>
+          </div>
+          <div class="zen-kb-oct">
+            <button id="zen-oct-down-btn" type="button" class="zen-oct-btn" aria-label="Shift keyboard down one octave">Oct−</button>
+            <span id="zen-oct-label" class="zen-oct-label">C4–C5</span>
+            <button id="zen-oct-up-btn" type="button" class="zen-oct-btn" aria-label="Shift keyboard up one octave">Oct+</button>
+          </div>
+        </div>
+        <div id="zen-piano" class="zen-piano" role="group" aria-label="Playable piano keys highlighted by active key"></div>
       </div>
     </section>
   </div>
