@@ -191,13 +191,21 @@
     var chordProgMap = {
       grandPiano: 0x00,
       feltPiano: 0x01,
+      uprightPiano: 0x03,
       rhodes: 0x04,
       wurlitzer: 0x05,
+      clavinet: 0x07,
+      celesta: 0x08,
+      vibraphone: 0x0b,
       organ: 0x10,
       nylonGuitar: 0x18,
       guitar: 0x19,
+      guitar12String: 0x19,
+      chorusGuitar: 0x1a,
       cleanElectric: 0x1b,
+      concertHarp: 0x2e,
       strings: 0x30,
+      chamberChoir: 0x34,
       brassSynth: 0x3e,
       synthPluck: 0x51,
       synthPad: 0x59
@@ -206,15 +214,23 @@
       bellPluck: 0x0a,
       marimba: 0x0c,
       electricLead: 0x1d,
+      soloViolin: 0x28,
+      soloCello: 0x2a,
       vocalLead: 0x36,
+      mutedTrumpet: 0x3b,
+      altoSax: 0x41,
       fluteLead: 0x49,
       whistle: 0x4e,
+      chiptuneLead: 0x50,
       sawLead: 0x51,
-      subPluck: 0x57
+      subPluck: 0x57,
+      kalimba: 0x6c
     };
     var kitProgMap = {
       studio: 0x00,
+      neoSoul: 0x08,
       vintage: 0x08,
+      linn80s: 0x18,
       tr808: 0x19,
       brush: 0x28
     };
@@ -223,18 +239,21 @@
     var initInst = songState.instrument || 'feltPiano';
     var initKit = songState.drumKit || 'studio';
     var initBassProg = songState.bassFeel === 'subDrop' ? 0x26 : 0x21;
-    var chordEvents = [{ tick: 0, bytes: [0xc0, chordProgMap[initInst] || 0x01] }];
+    var initChordProg = chordProgMap[initInst] !== undefined ? chordProgMap[initInst] : 0x01;
+    var initLeadProg = leadProgMap[songState.leadTimbre] !== undefined ? leadProgMap[songState.leadTimbre] : 0x36;
+    var initKitProg = kitProgMap[initKit] !== undefined ? kitProgMap[initKit] : 0x00;
+    var chordEvents = [{ tick: 0, bytes: [0xc0, initChordProg] }];
     var bassEvents = [{ tick: 0, bytes: [0xc2, initBassProg] }];
-    var melodyEvents = [{ tick: 0, bytes: [0xc1, leadProgMap[songState.leadTimbre] || 0x36] }];
+    var melodyEvents = [{ tick: 0, bytes: [0xc1, initLeadProg] }];
     var harmonyEvents = [{ tick: 0, bytes: [0xc3, 0x35] }]; // Voice Oohs
-    var drumEvents = [{ tick: 0, bytes: [0xc9, kitProgMap[initKit] || 0x00] }];
+    var drumEvents = [{ tick: 0, bytes: [0xc9, initKitProg] }];
 
     var tickCursor = 0;
     var prevUpper = null;
     var ticksPerEighth = ppqn / 2;
     var ticksPerSixteenth = ppqn / 4;
-    var lastChordProg = chordProgMap[initInst] || 0x01;
-    var lastDrumKitProg = kitProgMap[initKit] || 0x00;
+    var lastChordProg = initChordProg;
+    var lastDrumKitProg = initKitProg;
     var activeOpenHatOffIdx = -1;
     var activeOpenHatOffTick = -1;
     var barCounter = 0;
@@ -256,7 +275,7 @@
       var playStyle = sec.playStyle || songState.playStyle || 'strum';
       var groove = sec.groove || songState.groove || 'pop';
       var drumKit = sec.drumKit || songState.drumKit || (Audio && Audio.getGroovePreset ? Audio.getGroovePreset(groove).kit : initKit) || initKit;
-      var dkProg = kitProgMap[drumKit] || 0x00;
+      var dkProg = kitProgMap[drumKit] !== undefined ? kitProgMap[drumKit] : 0x00;
       if (dkProg !== lastDrumKitProg && tickCursor > 0) {
         drumEvents.push({ tick: tickCursor, bytes: [0xc9, dkProg] });
         lastDrumKitProg = dkProg;

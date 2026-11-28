@@ -82,12 +82,20 @@
             <select id="instrument-select" class="studio-select" aria-label="Instrument timbre">
               <option value="feltPiano">Felt Piano</option>
               <option value="grandPiano">Grand Piano</option>
+              <option value="uprightPiano">Upright Piano</option>
               <option value="rhodes">Rhodes EP</option>
               <option value="wurlitzer">Wurlitzer EP</option>
+              <option value="clavinet">Funk Clavinet</option>
+              <option value="vibraphone">Jazz Vibraphone</option>
+              <option value="celesta">Celesta Bells</option>
               <option value="guitar">Acoustic Guitar</option>
+              <option value="guitar12String">12-String Guitar</option>
               <option value="nylonGuitar">Nylon Guitar</option>
               <option value="cleanElectric">Clean Electric</option>
+              <option value="chorusGuitar">Chorus Electric</option>
+              <option value="concertHarp">Concert Harp</option>
               <option value="strings">Warm Strings</option>
+              <option value="chamberChoir">Cathedral Choir</option>
               <option value="organ">Warm Organ</option>
               <option value="synthPad">Warm Synth</option>
               <option value="synthPluck">80s Synth Pluck</option>
@@ -145,13 +153,19 @@
             <span class="control-label">Lead</span>
             <select id="lead-timbre-select" class="studio-select" aria-label="Lead melody timbre">
               <option value="vocalLead">Vocal Lead</option>
-              <option value="bellPluck">Bell Pluck</option>
-              <option value="sawLead">Analog Saw</option>
-              <option value="whistle">Airy Whistle</option>
+              <option value="soloViolin">Solo Violin</option>
+              <option value="soloCello">Warm Cello</option>
+              <option value="altoSax">Soul Saxophone</option>
+              <option value="mutedTrumpet">Muted Trumpet</option>
               <option value="fluteLead">Airy Flute</option>
+              <option value="whistle">Airy Whistle</option>
               <option value="electricLead">Electric Solo</option>
+              <option value="bellPluck">Bell Pluck</option>
+              <option value="kalimba">Thumb Kalimba</option>
               <option value="marimba">Wood Marimba</option>
+              <option value="sawLead">Analog Saw</option>
               <option value="subPluck">Dark Synth Pluck</option>
+              <option value="chiptuneLead">8-Bit Pulse</option>
             </select>
           </div>
 
@@ -556,8 +570,10 @@
               <button id="beat-fill-now-btn" type="button" class="studio-btn is-sm is-cyan" title="Play or queue a 1-beat tom/snare turnaround fill">⚡ Trigger Fill</button>
               <select id="drum-kit-select" class="studio-select" aria-label="Drum kit sound">
                 <option value="studio">Kit: Studio Acoustic</option>
+                <option value="neoSoul">Kit: Neo-Soul Pocket</option>
                 <option value="tr808">Kit: 808 / Modern</option>
                 <option value="vintage">Kit: Vintage Tape</option>
+                <option value="linn80s">Kit: 80s Gated</option>
                 <option value="brush">Kit: Dry Brush</option>
               </select>
               <label class="swing-control-wrap" title="Push 16th upbeats later into triplet pocket (0–65%)">

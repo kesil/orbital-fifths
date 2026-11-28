@@ -106,8 +106,9 @@ _NOTE_TO_PC = {
 _VALID_SECTIONS = {"Intro", "Verse", "Pre-Chorus", "Chorus", "Bridge", "Outro"}
 _VALID_MODES = {"major", "minor", "dorian", "mixolydian", "lydian", "phrygian"}
 _VALID_INSTRUMENTS = {
-    "feltPiano", "grandPiano", "rhodes", "wurlitzer", "guitar",
-    "nylonGuitar", "cleanElectric", "strings", "organ", "synthPad",
+    "feltPiano", "grandPiano", "uprightPiano", "rhodes", "wurlitzer", "clavinet",
+    "vibraphone", "celesta", "guitar", "guitar12String", "nylonGuitar", "cleanElectric",
+    "chorusGuitar", "concertHarp", "strings", "chamberChoir", "organ", "synthPad",
     "synthPluck", "brassSynth",
 }
 _VALID_PLAYSTYLES = {"strum", "block", "pad", "arpUp", "arpDown", "arp", "pulse8", "tresillo", "offbeat"}
@@ -117,15 +118,16 @@ _VALID_GROOVES = {
     "ballad", "shuffle", "bossa", "trap", "reggaeton", "afrobeats", "discoFunk",
     "house", "dnb", "motown", "countryTrain", "synthwave", "click", "chordsOnly", "off",
 }
-_VALID_DRUM_KITS = {"studio", "tr808", "vintage", "brush"}
+_VALID_DRUM_KITS = {"studio", "neoSoul", "tr808", "vintage", "linn80s", "brush"}
 _VALID_BEAT_ACTIONS = {"spark", "syncopate", "halfTime", "lockToMelody", "mutate", "clear"}
 _VALID_BEAT_GEN_STYLES = {
     "smartSection", "popAnthem", "fourFloor", "trap808", "boomBap",
     "dembowAfro", "funkGhost", "indieDrive", "acousticWarm", "euclidean",
 }
 _VALID_LEADS = {
-    "vocalLead", "bellPluck", "sawLead", "whistle", "fluteLead",
-    "electricLead", "marimba", "subPluck",
+    "vocalLead", "soloViolin", "soloCello", "altoSax", "mutedTrumpet", "fluteLead",
+    "whistle", "electricLead", "bellPluck", "kalimba", "marimba", "sawLead",
+    "subPluck", "chiptuneLead",
 }
 _VALID_MELODY_ACTIONS = {
     "generate", "syncopate", "echo1to3", "snapToKey", "mutate",
@@ -286,7 +288,8 @@ def _build_theory_fallback_modification(payload):
 
     # 1. Section target
     for sec in ("Pre-Chorus", "Intro", "Verse", "Chorus", "Bridge", "Outro"):
-        if sec.lower() in prompt:
+        sec_pat = r"\bchorus\b(?!\s+(?:guitar|electric)\b)" if sec == "Chorus" else rf"\b{re.escape(sec.lower())}\b"
+        if re.search(sec_pat, prompt):
             mod["targetSection"] = sec
             notes.append(f"section -> {sec}")
             break
@@ -380,27 +383,51 @@ def _build_theory_fallback_modification(payload):
         notes.append(f"blueprint {mod['buildFullSongBlueprint']}")
 
     # 6. Instruments & Play Style
-    if "rhodes" in prompt or "electric piano" in prompt:
-        mod["instrument"] = "rhodes"
-        notes.append("Rhodes EP")
-    elif "wurlitzer" in prompt or "wurli" in prompt:
+    if "wurlitzer" in prompt or "wurli" in prompt:
         mod["instrument"] = "wurlitzer"
         notes.append("Wurlitzer EP")
+    elif "rhodes" in prompt or "electric piano" in prompt:
+        mod["instrument"] = "rhodes"
+        notes.append("Rhodes EP")
+    elif "clavinet" in prompt or re.search(r"\bclav\b", prompt):
+        mod["instrument"] = "clavinet"
+        notes.append("Funk Clavinet")
+    elif re.search(r"\b(?:vibraphone|vibraharp)\b", prompt):
+        mod["instrument"] = "vibraphone"
+        notes.append("Jazz Vibraphone")
+    elif "celesta" in prompt or "music box" in prompt:
+        mod["instrument"] = "celesta"
+        notes.append("Celesta Bells")
+    elif "upright" in prompt or "honky" in prompt:
+        mod["instrument"] = "uprightPiano"
+        notes.append("Upright Piano")
     elif "grand piano" in prompt:
         mod["instrument"] = "grandPiano"
         notes.append("Grand Piano")
-    elif "felt piano" in prompt or "piano" in prompt:
+    elif "felt piano" in prompt or re.search(r"(?<!thumb )\bpiano\b", prompt):
         mod["instrument"] = "feltPiano"
         notes.append("Felt Piano")
+    elif "12-string" in prompt or "12 string" in prompt:
+        mod["instrument"] = "guitar12String"
+        notes.append("12-String Guitar")
+    elif "chorus guitar" in prompt or "chorus electric" in prompt or "dream pop" in prompt or "jc-120" in prompt:
+        mod["instrument"] = "chorusGuitar"
+        notes.append("Chorus Electric")
     elif "nylon" in prompt:
         mod["instrument"] = "nylonGuitar"
         notes.append("Nylon Guitar")
     elif "clean electric" in prompt or "electric guitar" in prompt:
         mod["instrument"] = "cleanElectric"
         notes.append("Clean Electric Guitar")
-    elif "guitar" in prompt or "acoustic" in prompt:
+    elif "guitar" in prompt or re.search(r"\bacoustic\b(?!\s+(?:kit|drum|drums|beat|piano|warm)\b)", prompt):
         mod["instrument"] = "guitar"
         notes.append("Acoustic Guitar")
+    elif re.search(r"\bharp\b", prompt):
+        mod["instrument"] = "concertHarp"
+        notes.append("Concert Harp")
+    elif "choir" in prompt or "choral" in prompt:
+        mod["instrument"] = "chamberChoir"
+        notes.append("Cathedral Choir")
     elif "string" in prompt or "orchestr" in prompt:
         mod["instrument"] = "strings"
         notes.append("Warm Strings")
@@ -413,11 +440,37 @@ def _build_theory_fallback_modification(payload):
     elif "brass" in prompt:
         mod["instrument"] = "brassSynth"
         notes.append("Brass Poly")
-    elif "synth" in prompt or "pad" in prompt:
+    elif re.search(r"\bsynth\b(?!wave\b)", prompt) or "pad" in prompt:
         mod["instrument"] = "synthPad"
         notes.append("Warm Synth Pad")
 
-    if "arpeggio" in prompt or "fingerpick" in prompt or "arp" in prompt:
+    # Lead timbre keywords
+    if "violin" in prompt or "fiddle" in prompt:
+        mod["leadTimbre"] = "soloViolin"
+        notes.append("Solo Violin lead")
+    elif "cello" in prompt:
+        mod["leadTimbre"] = "soloCello"
+        notes.append("Warm Cello lead")
+    elif "sax" in prompt:
+        mod["leadTimbre"] = "altoSax"
+        notes.append("Soul Saxophone lead")
+    elif "muted trumpet" in prompt or "trumpet" in prompt or "miles" in prompt:
+        mod["leadTimbre"] = "mutedTrumpet"
+        notes.append("Muted Trumpet lead")
+    elif "kalimba" in prompt or "thumb piano" in prompt:
+        mod["leadTimbre"] = "kalimba"
+        notes.append("Thumb Kalimba lead")
+    elif "8-bit" in prompt or "8 bit" in prompt or "chiptune" in prompt:
+        mod["leadTimbre"] = "chiptuneLead"
+        notes.append("8-Bit Pulse lead")
+    elif "flute" in prompt:
+        mod["leadTimbre"] = "fluteLead"
+        notes.append("Airy Flute lead")
+    elif "marimba" in prompt:
+        mod["leadTimbre"] = "marimba"
+        notes.append("Wood Marimba lead")
+
+    if re.search(r"\b(?:arpeggio|fingerpick|arp)\b", prompt):
         mod["playStyle"] = "arpUp"
         notes.append("arpeggio feel")
     elif "tresillo" in prompt:
@@ -500,7 +553,7 @@ def _build_theory_fallback_modification(payload):
         mod["beatAction"] = "spark"
         mod["beatGenStyle"] = "funkGhost"
         notes.append("Funk pocket")
-    elif "synthwave" in prompt or "80s" in prompt:
+    elif "synthwave" in prompt or (re.search(r"\b80s\b", prompt) and not re.search(r"\b80s\s+(?:gated|drum|drums|kit|synth\s+pluck)\b", prompt)):
         mod["groove"] = "synthwave"
         mod["drumKit"] = "tr808"
         mod["beatAction"] = "spark"
@@ -515,6 +568,13 @@ def _build_theory_fallback_modification(payload):
         mod["beatGenStyle"] = "euclidean"
         notes.append("Euclidean beat")
 
+    if "neo-soul" in prompt or "neo soul" in prompt or "neosoul" in prompt:
+        mod["drumKit"] = "neoSoul"
+        notes.append("Neo-Soul Pocket kit")
+    elif re.search(r"\b(?:80s\s+(?:gated|drum|drums|kit)|gated\s+(?:snare|drum|drums|kit)|linndrum|linn)\b", prompt):
+        mod["drumKit"] = "linn80s"
+        notes.append("80s Gated kit")
+
     if "lock" in prompt and ("beat" in prompt or "drum" in prompt):
         mod["beatAction"] = "lockToMelody"
         notes.append("lock beat to melody")
@@ -526,7 +586,12 @@ def _build_theory_fallback_modification(payload):
     def ch(offset, ext=""):
         return _note_names_for_pc(target_pc + offset) + ext
 
-    if any(w in prompt for w in ("jazz", "jazzy", "neo-soul", "9th", "13th", "7th", "lush")):
+    has_chorus_word = bool(re.search(r"\bchorus\b(?!\s+(?:guitar|electric)\b)", prompt))
+    has_neosoul_chords = (
+        re.search(r"\bneo[- ]?soul\b", prompt)
+        and not re.search(r"\bneo[- ]?soul\s+(?:pocket|drum|drums|kit|beat)\b", prompt)
+    )
+    if any(w in prompt for w in ("jazz", "jazzy", "9th", "13th", "7th", "lush")) or has_neosoul_chords:
         is_min = target_mode in ("minor", "dorian", "phrygian")
         mod["chords"] = [ch(0, "m7"), ch(5, "m9"), ch(10, "7"), ch(3, "maj7")] if is_min else [ch(2, "m9"), ch(7, "13"), ch(0, "maj9"), ch(9, "m7")]
         mod["chordBeats"] = [4, 4, 4, 4]
@@ -540,7 +605,7 @@ def _build_theory_fallback_modification(payload):
         mod["chords"] = [ch(0, "m"), ch(8, "maj7"), ch(5, "m"), ch(7, "7")]
         mod["chordBeats"] = [4, 4, 4, 4]
         notes.append("cinematic dark minor progression")
-    elif any(w in prompt for w in ("chorus", "lift", "anthem", "bright", "happy", "uplift")):
+    elif has_chorus_word or any(w in prompt for w in ("lift", "anthem", "bright", "happy", "uplift")):
         mod["chords"] = [ch(0), ch(7, "/" + _note_names_for_pc(target_pc + 11)), ch(9, "m"), ch(5)]
         mod["chordBeats"] = [4, 4, 4, 4]
         notes.append("I - V/7 - vi - IV chorus lift")
@@ -560,9 +625,9 @@ def _build_theory_fallback_modification(payload):
         mod["melodyAction"] = "generate"
         if "soul" in prompt or "jazz" in prompt or "rhodes" in prompt:
             mod["melodyStyle"] = "soul"
-        elif "chorus" in prompt or "lift" in prompt or "anthem" in prompt:
+        elif has_chorus_word or "lift" in prompt or "anthem" in prompt:
             mod["melodyStyle"] = "chorusLift"
-        elif "arp" in prompt or "indie" in prompt:
+        elif re.search(r"\b(?:arpeggio|arp)\b", prompt) or "indie" in prompt:
             mod["melodyStyle"] = "arpeggio"
         else:
             mod["melodyStyle"] = "hitHook"
@@ -1335,15 +1400,15 @@ class CloudVaultStore:
             '- "chords": array of 2-8 standard chord symbols in the resulting key (e.g. ["Dm7","Bb","Gm7","A7"])\n'
             '- "chordBeats": optional array matching chords length of integers 2, 4, or 8\n'
             '- "extMode": "triad" | "diatonic7" | "maj7" | "m7" | "7" | "sus2" | "sus4" | "add9" | "9" | "6"\n'
-            '- "instrument": "feltPiano" | "grandPiano" | "rhodes" | "wurlitzer" | "guitar" | "nylonGuitar" | "cleanElectric" | "strings" | "organ" | "synthPad" | "synthPluck" | "brassSynth"\n'
+            '- "instrument": "feltPiano" | "grandPiano" | "uprightPiano" | "rhodes" | "wurlitzer" | "clavinet" | "vibraphone" | "celesta" | "guitar" | "guitar12String" | "nylonGuitar" | "cleanElectric" | "chorusGuitar" | "concertHarp" | "strings" | "chamberChoir" | "organ" | "synthPad" | "synthPluck" | "brassSynth"\n'
             '- "playStyle": "strum" | "block" | "pad" | "arpUp" | "arpDown" | "arp" | "pulse8" | "tresillo" | "offbeat"\n'
             '- "bassFeel": "root" | "octave" | "fifth" | "walking" | "syncopated" | "pedal" | "subDrop"\n'
             '- "groove": "pop" | "fourFloor" | "acoustic" | "halfTime" | "boomBap" | "lofi" | "indie" | "ballad" | "shuffle" | "bossa" | "trap" | "reggaeton" | "afrobeats" | "discoFunk" | "house" | "dnb" | "motown" | "countryTrain" | "synthwave" | "click" | "chordsOnly" | "off"\n'
-            '- "drumKit": "studio" | "tr808" | "vintage" | "brush"\n'
+            '- "drumKit": "studio" | "neoSoul" | "tr808" | "vintage" | "linn80s" | "brush"\n'
             '- "swing": integer 0..65\n'
             '- "beatAction": "spark" | "syncopate" | "halfTime" | "lockToMelody" | "mutate" | "clear"\n'
             '- "beatGenStyle": "smartSection" | "popAnthem" | "fourFloor" | "trap808" | "boomBap" | "dembowAfro" | "funkGhost" | "indieDrive" | "acousticWarm" | "euclidean"\n'
-            '- "leadTimbre": "vocalLead" | "bellPluck" | "sawLead" | "whistle" | "fluteLead" | "electricLead" | "marimba" | "subPluck"\n'
+            '- "leadTimbre": "vocalLead" | "soloViolin" | "soloCello" | "altoSax" | "mutedTrumpet" | "fluteLead" | "whistle" | "electricLead" | "bellPluck" | "kalimba" | "marimba" | "sawLead" | "subPluck" | "chiptuneLead"\n'
             '- "melodyAction": "generate" | "syncopate" | "echo1to3" | "snapToKey" | "mutate" | "fromLyrics" | "clear" | "octaveUp" | "octaveDown"\n'
             '- "melodyStyle": "hitHook" | "tresillo" | "pedalAnthem" | "callResponse" | "chorusLift" | "lyrical" | "soul" | "arpeggio"\n'
             '- "harmonyVoice": boolean (+3rd vocal harmony)\n'

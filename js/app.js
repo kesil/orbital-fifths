@@ -23,11 +23,20 @@
     { bg: 'rgba(167, 139, 250, 0.2)', fg: '#a78bfa' }
   ];
 
-  var VALID_INSTRUMENTS = ['feltPiano', 'grandPiano', 'rhodes', 'wurlitzer', 'guitar', 'nylonGuitar', 'cleanElectric', 'strings', 'organ', 'synthPad', 'synthPluck', 'brassSynth'];
+  var VALID_INSTRUMENTS = [
+    'feltPiano', 'grandPiano', 'uprightPiano', 'rhodes', 'wurlitzer', 'clavinet',
+    'vibraphone', 'celesta', 'guitar', 'guitar12String', 'nylonGuitar', 'cleanElectric',
+    'chorusGuitar', 'concertHarp', 'strings', 'chamberChoir', 'organ', 'synthPad',
+    'synthPluck', 'brassSynth'
+  ];
   var VALID_PLAYSTYLES = ['strum', 'block', 'pad', 'arpUp', 'arpDown', 'arp', 'pulse8', 'tresillo', 'offbeat'];
   var VALID_BASSFEELS = ['root', 'octave', 'fifth', 'walking', 'syncopated', 'pedal', 'subDrop'];
-  var VALID_LEADS = ['vocalLead', 'bellPluck', 'sawLead', 'whistle', 'fluteLead', 'electricLead', 'marimba', 'subPluck'];
-  var VALID_DRUM_KITS = ['studio', 'tr808', 'vintage', 'brush'];
+  var VALID_LEADS = [
+    'vocalLead', 'soloViolin', 'soloCello', 'altoSax', 'mutedTrumpet', 'fluteLead',
+    'whistle', 'electricLead', 'bellPluck', 'kalimba', 'marimba', 'sawLead',
+    'subPluck', 'chiptuneLead'
+  ];
+  var VALID_DRUM_KITS = ['studio', 'neoSoul', 'tr808', 'vintage', 'linn80s', 'brush'];
   var VALID_FILL_FREQS = ['transitions', 'every4', 'every2', 'off'];
   var VALID_NECK_LENSES = ['voicing', 'arpeggio', 'hookBox', 'full'];
 
@@ -5785,8 +5794,13 @@
 
   var ZEN_SOUND_CYCLE = [
     { id: 'feltPiano', label: '🎹 Felt' },
+    { id: 'grandPiano', label: '🎹 Grand' },
     { id: 'rhodes', label: '🎹 Rhodes' },
-    { id: 'guitar', label: '🎸 Guitar' },
+    { id: 'vibraphone', label: '🎶 Vibes' },
+    { id: 'guitar12String', label: '🎸 12-Str' },
+    { id: 'chorusGuitar', label: '🎸 Chorus' },
+    { id: 'concertHarp', label: '🎻 Harp' },
+    { id: 'chamberChoir', label: '🎤 Choir' },
     { id: 'synthPad', label: '✨ Pad' },
     { id: 'synthPluck', label: '⚡ Pluck' }
   ];
@@ -6242,7 +6256,12 @@
           break;
         }
       }
-      var extraSoundMap = { grandPiano: '🎹 Grand', wurlitzer: '🎹 Wurli', nylonGuitar: '🎸 Nylon', cleanElectric: '🎸 Clean', strings: '🎻 Str', organ: '🎹 Organ', brassSynth: '🎺 Brass' };
+      var extraSoundMap = {
+        uprightPiano: '🎹 Upright', wurlitzer: '🎹 Wurli', clavinet: '🎹 Clav',
+        celesta: '🔔 Celesta', guitar: '🎸 Guitar', nylonGuitar: '🎸 Nylon',
+        cleanElectric: '🎸 Clean', strings: '🎻 Str', organ: '🎹 Organ',
+        brassSynth: '🎺 Brass'
+      };
       dom.zenSoundBtn.textContent = sFound || extraSoundMap[state.instrument] || '🎹 Sound';
     }
 
@@ -8068,6 +8087,7 @@
       state.instrument = dom.instrumentSelect.value;
       Audio.setSettings({ instrument: state.instrument });
       saveState();
+      syncHeaderControls();
       if (selectedChordObj) playChordObject(selectedChordObj);
     });
 

@@ -694,41 +694,43 @@
     var sendGain = null;
 
     voiceGain.connect(nodes.dry);
+    var safeVel = Math.max(0.05, Math.min(1.0, vel || 0.7));
+    var effectiveInst = isPad ? 'synthPad' : instrument;
+    var maxFreq = Math.max(4000, (audioCtx.sampleRate || 44100) * 0.44);
+    var useLushWet = isPad || effectiveInst === 'chamberChoir' || effectiveInst === 'concertHarp';
     if (nodes.wet && nodes.wet !== nodes.dry) {
-      var sharedWet = midi < 52 ? nodes.wetBass : (isPad ? nodes.wetPad : nodes.wetChord);
+      var sharedWet = midi < 52 ? nodes.wetBass : (useLushWet ? nodes.wetPad : nodes.wetChord);
       if (sharedWet) {
         voiceGain.connect(sharedWet);
       } else {
         sendGain = audioCtx.createGain();
-        sendGain.gain.value = midi < 52 ? 0.10 : (isPad ? 0.65 : 0.52);
+        sendGain.gain.value = midi < 52 ? 0.10 : (useLushWet ? 0.65 : 0.52);
         voiceGain.connect(sendGain);
         sendGain.connect(nodes.wet);
       }
     }
 
-    var safeVel = Math.max(0.05, Math.min(1.0, vel || 0.7));
-    var effectiveInst = isPad ? 'synthPad' : instrument;
-
     if (effectiveInst === 'grandPiano') {
       var gLp = audioCtx.createBiquadFilter();
       gLp.type = 'lowpass';
-      gLp.frequency.setValueAtTime(Math.min(6200, freq * 9.5 * safeVel), startTime);
-      gLp.frequency.exponentialRampToValueAtTime(900, startTime + Math.min(duration + 0.25, 1.4));
+      gLp.frequency.setValueAtTime(Math.min(maxFreq, Math.max(900, Math.min(6200, freq * 9.5 * safeVel))), startTime);
+      gLp.frequency.exponentialRampToValueAtTime(Math.min(maxFreq, 900), startTime + Math.min(duration + 0.25, 1.4));
       gLp.Q.value = 0.85;
       var gp1 = audioCtx.createOscillator();
       var gp2 = audioCtx.createOscillator();
       var gp3 = audioCtx.createOscillator();
       gp1.type = 'sine'; gp1.frequency.setValueAtTime(freq, startTime);
-      gp2.type = 'triangle'; gp2.frequency.setValueAtTime(freq, startTime);
-      gp3.type = 'sawtooth'; gp3.frequency.setValueAtTime(freq, startTime); gp3.detune.setValueAtTime(2.5, startTime);
-      var gg1 = audioCtx.createGain(); gg1.gain.value = 0.54;
-      var gg2 = audioCtx.createGain(); gg2.gain.value = 0.32;
-      var gg3 = audioCtx.createGain(); gg3.gain.value = 0.14;
+      gp2.type = 'triangle'; gp2.frequency.setValueAtTime(freq, startTime); gp2.detune.setValueAtTime(1.5, startTime);
+      gp3.type = 'sawtooth'; gp3.frequency.setValueAtTime(Math.min(maxFreq, freq * 2.001), startTime);
+      var gg1 = audioCtx.createGain(); gg1.gain.value = 0.56;
+      var gg2 = audioCtx.createGain(); gg2.gain.value = 0.34;
+      var gg3 = audioCtx.createGain(); gg3.gain.value = 0.08;
       gp1.connect(gg1); gg1.connect(gLp);
       gp2.connect(gg2); gg2.connect(gLp);
       gp3.connect(gg3); gg3.connect(gLp);
+      var gpClk = null;
       if (nodes.noise) {
-        var gpClk = audioCtx.createBufferSource();
+        gpClk = audioCtx.createBufferSource();
         gpClk.buffer = nodes.noise;
         var gpBp = audioCtx.createBiquadFilter();
         gpBp.type = 'bandpass'; gpBp.frequency.setValueAtTime(2800, startTime); gpBp.Q.value = 1.8;
@@ -748,6 +750,318 @@
       gp1.stop(startTime + duration + 0.42); gp2.stop(startTime + duration + 0.42); gp3.stop(startTime + duration + 0.42);
       stops.push(gp1, gp2, gp3);
       if (gpClk) stops.push(gpClk);
+    } else if (effectiveInst === 'uprightPiano') {
+      var uLp = audioCtx.createBiquadFilter();
+      uLp.type = 'lowpass';
+      uLp.frequency.setValueAtTime(Math.min(maxFreq, Math.max(900, Math.min(4200, freq * 6.8 * safeVel))), startTime);
+      uLp.frequency.exponentialRampToValueAtTime(760, startTime + Math.min(duration + 0.22, 1.15));
+      uLp.Q.value = 1.05;
+      var up1 = audioCtx.createOscillator();
+      var up2 = audioCtx.createOscillator();
+      var up3 = audioCtx.createOscillator();
+      up1.type = 'sine'; up1.frequency.setValueAtTime(freq, startTime);
+      up2.type = 'triangle'; up2.frequency.setValueAtTime(freq, startTime); up2.detune.setValueAtTime(3.6, startTime);
+      up3.type = 'sine'; up3.frequency.setValueAtTime(Math.min(maxFreq, freq * 3.003), startTime);
+      var ug1 = audioCtx.createGain(); ug1.gain.value = 0.56;
+      var ug2 = audioCtx.createGain(); ug2.gain.value = 0.34;
+      var ug3 = audioCtx.createGain(); ug3.gain.value = 0.12;
+      up1.connect(ug1); ug1.connect(uLp);
+      up2.connect(ug2); ug2.connect(uLp);
+      up3.connect(ug3); ug3.connect(uLp);
+      var upClk = null;
+      if (nodes.noise) {
+        upClk = audioCtx.createBufferSource();
+        upClk.buffer = nodes.noise;
+        var upBp = audioCtx.createBiquadFilter();
+        upBp.type = 'bandpass'; upBp.frequency.setValueAtTime(2150, startTime); upBp.Q.value = 1.9;
+        var upCg = audioCtx.createGain();
+        upCg.gain.setValueAtTime(0.065 * safeVel, startTime);
+        upCg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.016);
+        upClk.connect(upBp); upBp.connect(upCg); upCg.connect(voiceGain);
+        disconnectOnEnded(upClk, upCg);
+        upClk.start(startTime); upClk.stop(startTime + 0.024);
+      }
+      uLp.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.22 * safeVel, startTime + 0.007);
+      voiceGain.gain.exponentialRampToValueAtTime(0.065 * safeVel, startTime + Math.min(duration * 0.8, 0.85));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.32);
+      up1.start(startTime); up2.start(startTime); up3.start(startTime);
+      up1.stop(startTime + duration + 0.36); up2.stop(startTime + duration + 0.36); up3.stop(startTime + duration + 0.36);
+      stops.push(up1, up2, up3);
+      if (upClk) stops.push(upClk);
+    } else if (effectiveInst === 'clavinet') {
+      var cvHp = audioCtx.createBiquadFilter();
+      cvHp.type = 'highpass'; cvHp.frequency.setValueAtTime(160, startTime);
+      var cvLp = audioCtx.createBiquadFilter();
+      cvLp.type = 'lowpass'; cvLp.Q.value = 2.5;
+      cvLp.frequency.setValueAtTime(Math.min(maxFreq, 1400 + 3800 * safeVel), startTime);
+      cvLp.frequency.exponentialRampToValueAtTime(880, startTime + 0.13);
+      var cv1 = audioCtx.createOscillator();
+      var cv2 = audioCtx.createOscillator();
+      cv1.type = 'sawtooth'; cv1.frequency.setValueAtTime(freq, startTime);
+      cv2.type = 'square'; cv2.frequency.setValueAtTime(Math.min(maxFreq, freq * 2), startTime); cv2.detune.setValueAtTime(2, startTime);
+      var cvg1 = audioCtx.createGain(); cvg1.gain.value = 0.56;
+      var cvg2 = audioCtx.createGain(); cvg2.gain.value = 0.24;
+      cv1.connect(cvg1); cvg1.connect(cvHp);
+      cv2.connect(cvg2); cvg2.connect(cvHp);
+      cvHp.connect(cvLp);
+      var cvClk = null;
+      if (nodes.noise) {
+        cvClk = audioCtx.createBufferSource();
+        cvClk.buffer = nodes.noise;
+        var cvBp = audioCtx.createBiquadFilter();
+        cvBp.type = 'bandpass'; cvBp.frequency.setValueAtTime(3300, startTime); cvBp.Q.value = 2.1;
+        var cvCg = audioCtx.createGain();
+        cvCg.gain.setValueAtTime(0.055 * safeVel, startTime);
+        cvCg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.011);
+        cvClk.connect(cvBp); cvBp.connect(cvCg); cvCg.connect(voiceGain);
+        disconnectOnEnded(cvClk, cvCg);
+        cvClk.start(startTime); cvClk.stop(startTime + 0.018);
+      }
+      cvLp.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.21 * safeVel, startTime + 0.004);
+      voiceGain.gain.exponentialRampToValueAtTime(0.04 * safeVel, startTime + Math.min(duration, 0.42));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.18);
+      cv1.start(startTime); cv2.start(startTime);
+      cv1.stop(startTime + duration + 0.22); cv2.stop(startTime + duration + 0.22);
+      stops.push(cv1, cv2);
+      if (cvClk) stops.push(cvClk);
+    } else if (effectiveInst === 'vibraphone') {
+      var vb1 = audioCtx.createOscillator();
+      var vb4 = audioCtx.createOscillator();
+      var vbTrem = audioCtx.createOscillator();
+      var vbTremG = audioCtx.createGain();
+      var vbOut = audioCtx.createGain();
+      vb1.type = 'sine'; vb1.frequency.setValueAtTime(freq, startTime);
+      vb4.type = 'sine'; vb4.frequency.setValueAtTime(Math.min(maxFreq, freq * 4.0), startTime);
+      var vbg1 = audioCtx.createGain(); vbg1.gain.value = 0.86;
+      var vbg4 = audioCtx.createGain();
+      vbg4.gain.setValueAtTime(0.24 * safeVel, startTime);
+      vbg4.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.26);
+      vbOut.gain.value = 0.84;
+      vbTrem.type = 'sine'; vbTrem.frequency.setValueAtTime(5.6, startTime);
+      vbTremG.gain.value = 0.16;
+      vbTrem.connect(vbTremG); vbTremG.connect(vbOut.gain);
+      vb1.connect(vbg1); vbg1.connect(vbOut);
+      vb4.connect(vbg4); vbg4.connect(vbOut);
+      var vbMal = null;
+      if (nodes.noise) {
+        vbMal = audioCtx.createBufferSource();
+        vbMal.buffer = nodes.noise;
+        var vbBp = audioCtx.createBiquadFilter();
+        vbBp.type = 'bandpass'; vbBp.frequency.setValueAtTime(950, startTime); vbBp.Q.value = 1.4;
+        var vbMg = audioCtx.createGain();
+        vbMg.gain.setValueAtTime(0.045 * safeVel, startTime);
+        vbMg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.015);
+        vbMal.connect(vbBp); vbBp.connect(vbMg); vbMg.connect(voiceGain);
+        disconnectOnEnded(vbMal, vbMg);
+        vbMal.start(startTime); vbMal.stop(startTime + 0.022);
+      }
+      vbOut.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.23 * safeVel, startTime + 0.008);
+      voiceGain.gain.exponentialRampToValueAtTime(0.075 * safeVel, startTime + Math.min(duration + 0.1, 0.95));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.42);
+      vb1.start(startTime); vb4.start(startTime); vbTrem.start(startTime);
+      vb1.stop(startTime + duration + 0.46); vb4.stop(startTime + Math.min(duration + 0.46, 0.42)); vbTrem.stop(startTime + duration + 0.46);
+      stops.push(vb1, vb4, vbTrem);
+      if (vbMal) stops.push(vbMal);
+    } else if (effectiveInst === 'celesta') {
+      var ceLp = audioCtx.createBiquadFilter();
+      ceLp.type = 'lowpass'; ceLp.frequency.setValueAtTime(Math.min(maxFreq, 5200), startTime);
+      var clCar = audioCtx.createOscillator();
+      var clMod = audioCtx.createOscillator();
+      var clOct = audioCtx.createOscillator();
+      var clModG = audioCtx.createGain();
+      clCar.type = 'sine'; clCar.frequency.setValueAtTime(freq, startTime);
+      clMod.type = 'sine'; clMod.frequency.setValueAtTime(Math.min(maxFreq, freq * 3.5), startTime);
+      clOct.type = 'sine'; clOct.frequency.setValueAtTime(Math.min(maxFreq, freq * 2.0), startTime);
+      clModG.gain.setValueAtTime(freq * 1.1 * safeVel, startTime);
+      clModG.gain.exponentialRampToValueAtTime(0.5, startTime + 0.18);
+      clMod.connect(clModG); clModG.connect(clCar.frequency);
+      var clg1 = audioCtx.createGain(); clg1.gain.value = 0.78;
+      var clg2 = audioCtx.createGain(); clg2.gain.value = 0.18;
+      clCar.connect(clg1); clg1.connect(ceLp);
+      clOct.connect(clg2); clg2.connect(ceLp);
+      ceLp.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.21 * safeVel, startTime + 0.005);
+      voiceGain.gain.exponentialRampToValueAtTime(0.045 * safeVel, startTime + Math.min(duration, 0.58));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.34);
+      clCar.start(startTime); clMod.start(startTime); clOct.start(startTime);
+      clCar.stop(startTime + duration + 0.38); clMod.stop(startTime + duration + 0.38); clOct.stop(startTime + duration + 0.38);
+      stops.push(clCar, clMod, clOct);
+    } else if (effectiveInst === 'guitar12String') {
+      var g12Lp = audioCtx.createBiquadFilter();
+      g12Lp.type = 'lowpass';
+      g12Lp.frequency.setValueAtTime(Math.min(maxFreq, Math.min(5800, freq * 10)), startTime);
+      g12Lp.frequency.exponentialRampToValueAtTime(Math.max(480, Math.min(2400, freq * 2.4)), startTime + Math.min(duration + 0.1, 0.95));
+      g12Lp.Q.value = 1.25;
+      var g12a = audioCtx.createOscillator();
+      var g12b = audioCtx.createOscillator();
+      g12a.type = 'triangle'; g12a.frequency.setValueAtTime(freq, startTime); g12a.detune.setValueAtTime(midi >= 64 ? -5 : 0, startTime);
+      g12b.type = 'sawtooth';
+      g12b.frequency.setValueAtTime(midi < 64 ? Math.min(maxFreq, freq * 2) : freq, startTime);
+      g12b.detune.setValueAtTime(midi >= 64 ? 5 : 4, startTime);
+      var g12g1 = audioCtx.createGain(); g12g1.gain.value = 0.64;
+      var g12g2 = audioCtx.createGain(); g12g2.gain.value = midi < 64 ? 0.26 : 0.32;
+      g12a.connect(g12g1); g12g1.connect(g12Lp);
+      g12b.connect(g12g2); g12g2.connect(g12Lp);
+      var g12Pk = null;
+      if (nodes.noise) {
+        g12Pk = audioCtx.createBufferSource();
+        g12Pk.buffer = nodes.noise;
+        var g12Bp = audioCtx.createBiquadFilter();
+        g12Bp.type = 'bandpass'; g12Bp.frequency.setValueAtTime(3100, startTime); g12Bp.Q.value = 1.7;
+        var g12Pg = audioCtx.createGain();
+        g12Pg.gain.setValueAtTime(0.05 * safeVel, startTime);
+        g12Pg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.014);
+        g12Pk.connect(g12Bp); g12Bp.connect(g12Pg); g12Pg.connect(voiceGain);
+        disconnectOnEnded(g12Pk, g12Pg);
+        g12Pk.start(startTime); g12Pk.stop(startTime + 0.022);
+      }
+      g12Lp.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.21 * safeVel, startTime + 0.006);
+      voiceGain.gain.exponentialRampToValueAtTime(0.045 * safeVel, startTime + Math.min(duration, 0.7));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.28);
+      g12a.start(startTime); g12b.start(startTime);
+      g12a.stop(startTime + duration + 0.32); g12b.stop(startTime + duration + 0.32);
+      stops.push(g12a, g12b);
+      if (g12Pk) stops.push(g12Pk);
+    } else if (effectiveInst === 'chorusGuitar') {
+      var chLp = audioCtx.createBiquadFilter();
+      chLp.type = 'lowpass'; chLp.Q.value = 1.35;
+      chLp.frequency.setValueAtTime(Math.min(maxFreq, 4400), startTime);
+      chLp.frequency.exponentialRampToValueAtTime(1750, startTime + Math.min(duration + 0.1, 0.85));
+      var chLfo = audioCtx.createOscillator();
+      var chLfoG = audioCtx.createGain();
+      chLfo.type = 'sine'; chLfo.frequency.setValueAtTime(1.65, startTime);
+      chLfoG.gain.value = 9;
+      chLfo.connect(chLfoG);
+      var ch1 = audioCtx.createOscillator();
+      var ch2 = audioCtx.createOscillator();
+      ch1.type = 'triangle'; ch1.frequency.setValueAtTime(freq, startTime);
+      ch2.type = 'sawtooth'; ch2.frequency.setValueAtTime(freq, startTime);
+      chLfoG.connect(ch2.detune);
+      var chg1 = audioCtx.createGain(); chg1.gain.value = 0.62;
+      var chg2 = audioCtx.createGain(); chg2.gain.value = 0.24;
+      ch1.connect(chg1); chg1.connect(chLp);
+      ch2.connect(chg2); chg2.connect(chLp);
+      var chPk = null;
+      if (nodes.noise) {
+        chPk = audioCtx.createBufferSource();
+        chPk.buffer = nodes.noise;
+        var chBp = audioCtx.createBiquadFilter();
+        chBp.type = 'bandpass'; chBp.frequency.setValueAtTime(2800, startTime); chBp.Q.value = 1.9;
+        var chPg = audioCtx.createGain();
+        chPg.gain.setValueAtTime(0.04 * safeVel, startTime);
+        chPg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.011);
+        chPk.connect(chBp); chBp.connect(chPg); chPg.connect(voiceGain);
+        disconnectOnEnded(chPk, chPg);
+        chPk.start(startTime); chPk.stop(startTime + 0.018);
+      }
+      chLp.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.20 * safeVel, startTime + 0.006);
+      voiceGain.gain.exponentialRampToValueAtTime(0.06 * safeVel, startTime + Math.min(duration, 0.72));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.30);
+      ch1.start(startTime); ch2.start(startTime); chLfo.start(startTime);
+      ch1.stop(startTime + duration + 0.34); ch2.stop(startTime + duration + 0.34); chLfo.stop(startTime + duration + 0.34);
+      stops.push(ch1, ch2, chLfo);
+      if (chPk) stops.push(chPk);
+    } else if (effectiveInst === 'concertHarp') {
+      var hrLp = audioCtx.createBiquadFilter();
+      hrLp.type = 'lowpass';
+      hrLp.frequency.setValueAtTime(Math.min(maxFreq, Math.max(850, Math.min(4400, freq * 7.2 * safeVel))), startTime);
+      hrLp.frequency.exponentialRampToValueAtTime(560, startTime + Math.min(duration + 0.25, 1.1));
+      hrLp.Q.value = 0.85;
+      var hr1 = audioCtx.createOscillator();
+      var hr2 = audioCtx.createOscillator();
+      var hr3 = audioCtx.createOscillator();
+      hr1.type = 'sine'; hr1.frequency.setValueAtTime(freq, startTime);
+      hr2.type = 'triangle'; hr2.frequency.setValueAtTime(Math.min(maxFreq, freq * 2), startTime);
+      hr3.type = 'sawtooth'; hr3.frequency.setValueAtTime(Math.min(maxFreq, freq * 3), startTime);
+      var hrg1 = audioCtx.createGain(); hrg1.gain.value = 0.66;
+      var hrg2 = audioCtx.createGain(); hrg2.gain.value = 0.24;
+      var hrg3 = audioCtx.createGain(); hrg3.gain.value = 0.09;
+      hr1.connect(hrg1); hrg1.connect(hrLp);
+      hr2.connect(hrg2); hrg2.connect(hrLp);
+      hr3.connect(hrg3); hrg3.connect(hrLp);
+      var hrPk = null;
+      if (nodes.noise) {
+        hrPk = audioCtx.createBufferSource();
+        hrPk.buffer = nodes.noise;
+        var hrBp = audioCtx.createBiquadFilter();
+        hrBp.type = 'bandpass'; hrBp.frequency.setValueAtTime(1150, startTime); hrBp.Q.value = 1.5;
+        var hrPg = audioCtx.createGain();
+        hrPg.gain.setValueAtTime(0.045 * safeVel, startTime);
+        hrPg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.016);
+        hrPk.connect(hrBp); hrBp.connect(hrPg); hrPg.connect(voiceGain);
+        disconnectOnEnded(hrPk, hrPg);
+        hrPk.start(startTime); hrPk.stop(startTime + 0.024);
+      }
+      hrLp.connect(voiceGain);
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.22 * safeVel, startTime + 0.008);
+      voiceGain.gain.exponentialRampToValueAtTime(0.065 * safeVel, startTime + Math.min(duration + 0.1, 0.92));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.44);
+      hr1.start(startTime); hr2.start(startTime); hr3.start(startTime);
+      hr1.stop(startTime + duration + 0.48); hr2.stop(startTime + duration + 0.48); hr3.stop(startTime + duration + 0.48);
+      stops.push(hr1, hr2, hr3);
+      if (hrPk) stops.push(hrPk);
+    } else if (effectiveInst === 'chamberChoir') {
+      var ccSrcBus = audioCtx.createGain(); ccSrcBus.gain.value = 1.0;
+      var ccF1 = audioCtx.createBiquadFilter(); ccF1.type = 'bandpass'; ccF1.frequency.setValueAtTime(730, startTime); ccF1.Q.value = 3.6;
+      var ccF2 = audioCtx.createBiquadFilter(); ccF2.type = 'bandpass'; ccF2.frequency.setValueAtTime(1150, startTime); ccF2.Q.value = 4.2;
+      var ccBody = audioCtx.createBiquadFilter(); ccBody.type = 'lowpass'; ccBody.frequency.setValueAtTime(520, startTime);
+      var ccLfo = audioCtx.createOscillator();
+      var ccLfoG = audioCtx.createGain();
+      ccLfo.type = 'sine'; ccLfo.frequency.setValueAtTime(4.8, startTime);
+      ccLfoG.gain.value = 6.5;
+      ccLfo.connect(ccLfoG);
+      var ccDet = [-7, 0, 7];
+      for (var cd = 0; cd < ccDet.length; cd++) {
+        var ccO = audioCtx.createOscillator();
+        ccO.type = cd === 1 ? 'triangle' : 'sawtooth';
+        ccO.frequency.setValueAtTime(freq, startTime);
+        ccO.detune.setValueAtTime(ccDet[cd], startTime);
+        ccLfoG.connect(ccO.detune);
+        var ccG = audioCtx.createGain(); ccG.gain.value = cd === 1 ? 0.34 : 0.24;
+        ccO.connect(ccG); ccG.connect(ccSrcBus);
+        ccO.start(startTime); ccO.stop(startTime + duration + 0.46);
+        stops.push(ccO);
+      }
+      ccLfo.start(startTime); ccLfo.stop(startTime + duration + 0.46);
+      stops.push(ccLfo);
+      var ccf1G = audioCtx.createGain(); ccf1G.gain.value = 0.72;
+      var ccf2G = audioCtx.createGain(); ccf2G.gain.value = 0.45;
+      var ccbG = audioCtx.createGain(); ccbG.gain.value = 0.48;
+      ccSrcBus.connect(ccF1); ccF1.connect(ccf1G); ccf1G.connect(voiceGain);
+      ccSrcBus.connect(ccF2); ccF2.connect(ccf2G); ccf2G.connect(voiceGain);
+      ccSrcBus.connect(ccBody); ccBody.connect(ccbG); ccbG.connect(voiceGain);
+      var ccAir = null;
+      if (nodes.noise) {
+        ccAir = audioCtx.createBufferSource();
+        ccAir.buffer = nodes.noise;
+        var ccAbp = audioCtx.createBiquadFilter();
+        ccAbp.type = 'bandpass'; ccAbp.frequency.setValueAtTime(2300, startTime); ccAbp.Q.value = 1.4;
+        var ccAg = audioCtx.createGain();
+        ccAg.gain.setValueAtTime(0.0001, startTime);
+        ccAg.gain.linearRampToValueAtTime(0.018 * safeVel, startTime + 0.045);
+        ccAg.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(duration + 0.1, 0.24));
+        ccAir.connect(ccAbp); ccAbp.connect(ccAg); ccAg.connect(voiceGain);
+        disconnectOnEnded(ccAir, ccAg);
+        ccAir.start(startTime); ccAir.stop(startTime + 0.26);
+        stops.push(ccAir);
+      }
+      var ccAtk = duration < 0.25 ? 0.025 : 0.085;
+      voiceGain.gain.setValueAtTime(0.0001, startTime);
+      voiceGain.gain.linearRampToValueAtTime(0.21 * safeVel, startTime + ccAtk);
+      voiceGain.gain.setValueAtTime(0.18 * safeVel, startTime + Math.max(ccAtk + 0.02, duration * 0.84));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.42);
     } else if (effectiveInst === 'wurlitzer') {
       var wLp = audioCtx.createBiquadFilter();
       wLp.type = 'lowpass'; wLp.frequency.setValueAtTime(3200, startTime); wLp.Q.value = 1.1;
@@ -938,6 +1252,19 @@
       mix1.connect(filter);
       mix2.connect(filter);
       filter.connect(voiceGain);
+      var gPick = null;
+      if (nodes.noise) {
+        gPick = audioCtx.createBufferSource();
+        gPick.buffer = nodes.noise;
+        var gPkBp = audioCtx.createBiquadFilter();
+        gPkBp.type = 'bandpass'; gPkBp.frequency.setValueAtTime(2500, startTime); gPkBp.Q.value = 1.7;
+        var gPkGain = audioCtx.createGain();
+        gPkGain.gain.setValueAtTime(0.042 * safeVel, startTime);
+        gPkGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.012);
+        gPick.connect(gPkBp); gPkBp.connect(gPkGain); gPkGain.connect(voiceGain);
+        disconnectOnEnded(gPick, gPkGain);
+        gPick.start(startTime); gPick.stop(startTime + 0.02);
+      }
 
       voiceGain.gain.setValueAtTime(0.0001, startTime);
       voiceGain.gain.linearRampToValueAtTime(0.22 * safeVel, startTime + 0.006);
@@ -949,6 +1276,7 @@
       gOsc1.stop(startTime + duration + 0.28);
       gOsc2.stop(startTime + duration + 0.28);
       stops.push(gOsc1, gOsc2);
+      if (gPick) stops.push(gPick);
     } else if (effectiveInst === 'synthPad') {
       var padFilter = audioCtx.createBiquadFilter();
       padFilter.type = 'lowpass';
@@ -1310,7 +1638,9 @@
         fireUpperBlock(startTime + eo * eighthDurO, Math.max(0.12, eighthDurO * 0.72), 0.88, false);
       }
     } else if (activeStyle === 'strum') {
-      var stagger = (instrument === 'guitar' || instrument === 'nylonGuitar' || instrument === 'cleanElectric') ? (instrument === 'nylonGuitar' ? 0.028 : 0.022) : 0.024;
+      var stagger = (instrument === 'guitar' || instrument === 'nylonGuitar' || instrument === 'cleanElectric' || instrument === 'guitar12String' || instrument === 'chorusGuitar' || instrument === 'concertHarp')
+        ? ((instrument === 'nylonGuitar' || instrument === 'concertHarp') ? 0.029 : 0.023)
+        : 0.024;
       for (var s = 0; s < upper.length; s++) {
         var st = startTime + s * stagger;
         var dur = Math.max(0.25, duration * 0.94 - s * stagger);
@@ -1331,6 +1661,7 @@
     if (!Number.isFinite(freq) || freq <= 0) return;
     var vel = Math.max(0.1, Math.min(1.0, velocity || 0.8));
     var timbre = timbreOverride || settings.leadTimbre || 'vocalLead';
+    var maxFreqLead = Math.max(4000, (audioCtx.sampleRate || 44100) * 0.44);
 
     var vGain = audioCtx.createGain();
     vGain.gain.value = 0.0001;
@@ -1401,6 +1732,227 @@
           }
         }
       }
+    }
+
+    if (timbre === 'soloViolin') {
+      var svPeak = audioCtx.createBiquadFilter();
+      svPeak.type = 'peaking'; svPeak.frequency.setValueAtTime(460, startTime); svPeak.Q.value = 1.4; svPeak.gain.value = 4.5;
+      var svLp = audioCtx.createBiquadFilter();
+      svLp.type = 'lowpass'; svLp.frequency.setValueAtTime(Math.min(maxFreqLead, 3400), startTime);
+      var sv1 = audioCtx.createOscillator();
+      var sv2 = audioCtx.createOscillator();
+      var svLfo = audioCtx.createOscillator();
+      var svLfoG = audioCtx.createGain();
+      sv1.type = 'sawtooth'; sv1.frequency.setValueAtTime(freq, startTime);
+      sv2.type = 'triangle'; sv2.frequency.setValueAtTime(freq, startTime); sv2.detune.setValueAtTime(2.5, startTime);
+      svLfo.type = 'sine'; svLfo.frequency.setValueAtTime(5.8, startTime);
+      svLfoG.gain.setValueAtTime(0, startTime);
+      svLfoG.gain.linearRampToValueAtTime(freq * 0.0065, startTime + 0.16);
+      svLfo.connect(svLfoG); svLfoG.connect(sv1.frequency); svLfoG.connect(sv2.frequency);
+      var svg1 = audioCtx.createGain(); svg1.gain.value = 0.56;
+      var svg2 = audioCtx.createGain(); svg2.gain.value = 0.30;
+      sv1.connect(svg1); svg1.connect(svPeak);
+      sv2.connect(svg2); svg2.connect(svPeak);
+      svPeak.connect(svLp); svLp.connect(vGain);
+      var svBow = null;
+      if (nodes.noise) {
+        svBow = audioCtx.createBufferSource();
+        svBow.buffer = nodes.noise;
+        var svBp = audioCtx.createBiquadFilter();
+        svBp.type = 'bandpass'; svBp.frequency.setValueAtTime(2600, startTime); svBp.Q.value = 1.8;
+        var svBg = audioCtx.createGain();
+        svBg.gain.setValueAtTime(0.03 * vel, startTime);
+        svBg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.035);
+        svBow.connect(svBp); svBp.connect(svBg); svBg.connect(vGain);
+        disconnectOnEnded(svBow, svBg);
+        svBow.start(startTime); svBow.stop(startTime + 0.045);
+      }
+      var svAtk = duration < 0.16 ? 0.018 : 0.04;
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.21 * vel, startTime + svAtk);
+      vGain.gain.setValueAtTime(0.18 * vel, startTime + Math.max(svAtk + 0.02, duration * 0.82));
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.17);
+      sv1.start(startTime); sv2.start(startTime); svLfo.start(startTime);
+      sv1.stop(startTime + duration + 0.20); sv2.stop(startTime + duration + 0.20); svLfo.stop(startTime + duration + 0.20);
+      var svStops = [sv1, sv2, svLfo];
+      if (svBow) svStops.push(svBow);
+      trackMelStops(svStops, startTime + duration + 0.22);
+      return;
+    }
+
+    if (timbre === 'soloCello') {
+      var scLp = audioCtx.createBiquadFilter();
+      scLp.type = 'lowpass'; scLp.frequency.setValueAtTime(1950, startTime); scLp.Q.value = 1.25;
+      var sc1 = audioCtx.createOscillator();
+      var sc2 = audioCtx.createOscillator();
+      var sc3 = audioCtx.createOscillator();
+      var scLfo = audioCtx.createOscillator();
+      var scLfoG = audioCtx.createGain();
+      sc1.type = 'sawtooth'; sc1.frequency.setValueAtTime(freq, startTime);
+      sc2.type = 'triangle'; sc2.frequency.setValueAtTime(freq, startTime);
+      sc3.type = 'sine'; sc3.frequency.setValueAtTime(freq * 0.5, startTime);
+      scLfo.type = 'sine'; scLfo.frequency.setValueAtTime(5.1, startTime);
+      scLfoG.gain.setValueAtTime(0, startTime);
+      scLfoG.gain.linearRampToValueAtTime(freq * 0.0055, startTime + 0.18);
+      scLfo.connect(scLfoG); scLfoG.connect(sc1.frequency); scLfoG.connect(sc2.frequency);
+      var scg1 = audioCtx.createGain(); scg1.gain.value = 0.54;
+      var scg2 = audioCtx.createGain(); scg2.gain.value = 0.26;
+      var scg3 = audioCtx.createGain(); scg3.gain.value = 0.24;
+      sc1.connect(scg1); scg1.connect(scLp);
+      sc2.connect(scg2); scg2.connect(scLp);
+      sc3.connect(scg3); scg3.connect(scLp);
+      scLp.connect(vGain);
+      var scAtk = duration < 0.18 ? 0.02 : 0.044;
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.22 * vel, startTime + scAtk);
+      vGain.gain.setValueAtTime(0.19 * vel, startTime + Math.max(scAtk + 0.02, duration * 0.84));
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.18);
+      sc1.start(startTime); sc2.start(startTime); sc3.start(startTime); scLfo.start(startTime);
+      sc1.stop(startTime + duration + 0.21); sc2.stop(startTime + duration + 0.21); sc3.stop(startTime + duration + 0.21); scLfo.stop(startTime + duration + 0.21);
+      trackMelStops([sc1, sc2, sc3, scLfo], startTime + duration + 0.23);
+      return;
+    }
+
+    if (timbre === 'altoSax') {
+      var sxPeak = audioCtx.createBiquadFilter();
+      sxPeak.type = 'peaking'; sxPeak.frequency.setValueAtTime(1150, startTime); sxPeak.Q.value = 2.0; sxPeak.gain.value = 4.0;
+      var sxLp = audioCtx.createBiquadFilter();
+      sxLp.type = 'lowpass'; sxLp.frequency.setValueAtTime(2900, startTime); sxLp.Q.value = 1.2;
+      var sxCar = audioCtx.createOscillator();
+      var sxMod = audioCtx.createOscillator();
+      var sxModG = audioCtx.createGain();
+      var sxLfo = audioCtx.createOscillator();
+      var sxLfoG = audioCtx.createGain();
+      sxCar.type = 'sawtooth'; sxCar.frequency.setValueAtTime(freq, startTime);
+      sxCar.detune.setValueAtTime(-16, startTime);
+      sxCar.detune.linearRampToValueAtTime(0, startTime + 0.028);
+      sxMod.type = 'sine'; sxMod.frequency.setValueAtTime(freq, startTime);
+      sxModG.gain.setValueAtTime(freq * 0.55 * vel, startTime);
+      sxModG.gain.exponentialRampToValueAtTime(Math.max(0.5, freq * 0.18), startTime + 0.12);
+      sxMod.connect(sxModG); sxModG.connect(sxCar.frequency);
+      sxLfo.type = 'sine'; sxLfo.frequency.setValueAtTime(5.3, startTime);
+      sxLfoG.gain.setValueAtTime(0, startTime);
+      sxLfoG.gain.linearRampToValueAtTime(freq * 0.0055, startTime + 0.18);
+      sxLfo.connect(sxLfoG); sxLfoG.connect(sxCar.frequency);
+      sxCar.connect(sxPeak); sxPeak.connect(sxLp); sxLp.connect(vGain);
+      var sxCh = null;
+      if (nodes.noise) {
+        sxCh = audioCtx.createBufferSource();
+        sxCh.buffer = nodes.noise;
+        var sxBp = audioCtx.createBiquadFilter();
+        sxBp.type = 'bandpass'; sxBp.frequency.setValueAtTime(1900, startTime); sxBp.Q.value = 2.0;
+        var sxCg = audioCtx.createGain();
+        sxCg.gain.setValueAtTime(0.032 * vel, startTime);
+        sxCg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.028);
+        sxCh.connect(sxBp); sxBp.connect(sxCg); sxCg.connect(vGain);
+        disconnectOnEnded(sxCh, sxCg);
+        sxCh.start(startTime); sxCh.stop(startTime + 0.036);
+      }
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.22 * vel, startTime + 0.024);
+      vGain.gain.setValueAtTime(0.18 * vel, startTime + Math.max(0.04, duration * 0.82));
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.15);
+      sxCar.start(startTime); sxMod.start(startTime); sxLfo.start(startTime);
+      sxCar.stop(startTime + duration + 0.18); sxMod.stop(startTime + duration + 0.18); sxLfo.stop(startTime + duration + 0.18);
+      var sxStops = [sxCar, sxMod, sxLfo];
+      if (sxCh) sxStops.push(sxCh);
+      trackMelStops(sxStops, startTime + duration + 0.20);
+      return;
+    }
+
+    if (timbre === 'mutedTrumpet') {
+      var mtBp = audioCtx.createBiquadFilter();
+      mtBp.type = 'bandpass'; mtBp.frequency.setValueAtTime(2150, startTime); mtBp.Q.value = 3.5;
+      var mtLp = audioCtx.createBiquadFilter();
+      mtLp.type = 'lowpass'; mtLp.frequency.setValueAtTime(1350, startTime);
+      var mtBus = audioCtx.createGain(); mtBus.gain.value = 1.0;
+      var mt1 = audioCtx.createOscillator();
+      var mt2 = audioCtx.createOscillator();
+      mt1.type = 'sawtooth'; mt1.frequency.setValueAtTime(freq, startTime); mt1.detune.setValueAtTime(-4, startTime);
+      mt2.type = 'sawtooth'; mt2.frequency.setValueAtTime(freq, startTime); mt2.detune.setValueAtTime(4, startTime);
+      var mtg1 = audioCtx.createGain(); mtg1.gain.value = 0.44;
+      var mtg2 = audioCtx.createGain(); mtg2.gain.value = 0.44;
+      mt1.connect(mtg1); mtg1.connect(mtBus);
+      mt2.connect(mtg2); mtg2.connect(mtBus);
+      var mtBpg = audioCtx.createGain(); mtBpg.gain.value = 0.72;
+      var mtLpg = audioCtx.createGain(); mtLpg.gain.value = 0.56;
+      mtBus.connect(mtBp); mtBp.connect(mtBpg); mtBpg.connect(vGain);
+      mtBus.connect(mtLp); mtLp.connect(mtLpg); mtLpg.connect(vGain);
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.21 * vel, startTime + 0.018);
+      vGain.gain.setValueAtTime(0.17 * vel, startTime + Math.max(0.04, duration * 0.8));
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.14);
+      mt1.start(startTime); mt2.start(startTime);
+      mt1.stop(startTime + duration + 0.17); mt2.stop(startTime + duration + 0.17);
+      trackMelStops([mt1, mt2], startTime + duration + 0.19);
+      return;
+    }
+
+    if (timbre === 'kalimba') {
+      var klCar = audioCtx.createOscillator();
+      var klHollow = audioCtx.createOscillator();
+      var klTine = audioCtx.createOscillator();
+      klCar.type = 'sine'; klCar.frequency.setValueAtTime(freq, startTime);
+      klHollow.type = 'triangle'; klHollow.frequency.setValueAtTime(freq, startTime);
+      klTine.type = 'sine'; klTine.frequency.setValueAtTime(Math.min(maxFreqLead, freq * 6.2), startTime);
+      var klg1 = audioCtx.createGain(); klg1.gain.value = 0.82;
+      var klg2 = audioCtx.createGain(); klg2.gain.value = 0.18;
+      var klgT = audioCtx.createGain();
+      klgT.gain.setValueAtTime(0.24 * vel, startTime);
+      klgT.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.032);
+      klCar.connect(klg1); klg1.connect(vGain);
+      klHollow.connect(klg2); klg2.connect(vGain);
+      klTine.connect(klgT); klgT.connect(vGain);
+      var klClk = null;
+      if (nodes.noise) {
+        klClk = audioCtx.createBufferSource();
+        klClk.buffer = nodes.noise;
+        var klBp = audioCtx.createBiquadFilter();
+        klBp.type = 'bandpass'; klBp.frequency.setValueAtTime(3100, startTime); klBp.Q.value = 2.0;
+        var klCg = audioCtx.createGain();
+        klCg.gain.setValueAtTime(0.04 * vel, startTime);
+        klCg.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.01);
+        klClk.connect(klBp); klBp.connect(klCg); klCg.connect(vGain);
+        disconnectOnEnded(klClk, klCg);
+        klClk.start(startTime); klClk.stop(startTime + 0.016);
+      }
+      var klEnd = Math.min(duration + 0.14, 0.52);
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.25 * vel, startTime + 0.004);
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + klEnd);
+      klCar.start(startTime); klHollow.start(startTime); klTine.start(startTime);
+      klCar.stop(startTime + klEnd + 0.04); klHollow.stop(startTime + klEnd + 0.04); klTine.stop(startTime + 0.05);
+      var klStops = [klCar, klHollow, klTine];
+      if (klClk) klStops.push(klClk);
+      trackMelStops(klStops, startTime + klEnd + 0.06);
+      return;
+    }
+
+    if (timbre === 'chiptuneLead') {
+      var chpLp = audioCtx.createBiquadFilter();
+      chpLp.type = 'lowpass'; chpLp.frequency.setValueAtTime(Math.min(maxFreqLead, 4800), startTime); chpLp.Q.value = 1.1;
+      var chp1 = audioCtx.createOscillator();
+      var chp2 = audioCtx.createOscillator();
+      var chpLfo = audioCtx.createOscillator();
+      var chpLfoG = audioCtx.createGain();
+      chp1.type = 'square'; chp1.frequency.setValueAtTime(freq, startTime);
+      chp2.type = 'sawtooth'; chp2.frequency.setValueAtTime(freq, startTime); chp2.detune.setValueAtTime(5, startTime);
+      chpLfo.type = 'sine'; chpLfo.frequency.setValueAtTime(3.4, startTime);
+      chpLfoG.gain.value = 6.5;
+      chpLfo.connect(chpLfoG); chpLfoG.connect(chp2.detune);
+      var chpg1 = audioCtx.createGain(); chpg1.gain.value = 0.44;
+      var chpg2 = audioCtx.createGain(); chpg2.gain.value = 0.28;
+      chp1.connect(chpg1); chpg1.connect(chpLp);
+      chp2.connect(chpg2); chpg2.connect(chpLp);
+      chpLp.connect(vGain);
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.18 * vel, startTime + 0.004);
+      vGain.gain.setValueAtTime(0.16 * vel, startTime + Math.max(0.04, duration * 0.85));
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.09);
+      chp1.start(startTime); chp2.start(startTime); chpLfo.start(startTime);
+      chp1.stop(startTime + duration + 0.12); chp2.stop(startTime + duration + 0.12); chpLfo.stop(startTime + duration + 0.12);
+      trackMelStops([chp1, chp2, chpLfo], startTime + duration + 0.14);
+      return;
     }
 
     if (timbre === 'fluteLead') {
@@ -1624,6 +2176,8 @@
     var is808 = kit === 'tr808';
     var isVintage = kit === 'vintage';
     var isBrush = kit === 'brush';
+    var isNeoSoul = kit === 'neoSoul';
+    var isLinn80s = kit === 'linn80s';
 
     if (type === 'clickHi' || type === 'clickLo') {
       var cOsc = audioCtx.createOscillator();
@@ -1661,15 +2215,15 @@
       var kOsc = audioCtx.createOscillator();
       var kGain = audioCtx.createGain();
       kOsc.type = 'sine';
-      kOsc.frequency.setValueAtTime(isVintage ? 118 : (isBrush ? 98 : 135), time);
-      kOsc.frequency.exponentialRampToValueAtTime(isVintage ? 48 : 46, time + 0.11);
-      kGain.gain.setValueAtTime((isBrush ? 0.36 : 0.45) * scale, time);
-      kGain.gain.exponentialRampToValueAtTime(0.0001, time + (isBrush ? 0.16 : 0.22));
+      kOsc.frequency.setValueAtTime(isNeoSoul ? 104 : (isLinn80s ? 152 : (isVintage ? 118 : (isBrush ? 98 : 135))), time);
+      kOsc.frequency.exponentialRampToValueAtTime(isNeoSoul ? 43 : (isLinn80s ? 47 : (isVintage ? 48 : 46)), time + 0.11);
+      kGain.gain.setValueAtTime((isBrush ? 0.36 : (isNeoSoul ? 0.42 : 0.45)) * scale, time);
+      kGain.gain.exponentialRampToValueAtTime(0.0001, time + (isBrush ? 0.16 : (isNeoSoul ? 0.19 : (isLinn80s ? 0.26 : 0.22))));
       kOsc.connect(kGain);
       kGain.connect(nodes.dry);
       disconnectOnEnded(kOsc, kGain);
       kOsc.start(time);
-      kOsc.stop(time + 0.24);
+      kOsc.stop(time + 0.28);
       return;
     }
 
@@ -1713,32 +2267,46 @@
         nSrc.buffer = nodes.noise;
         var bp = audioCtx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(type === 'rim' ? 1700 : (isVintage ? 1750 : (isBrush ? 2400 : 2100)), time);
-        bp.Q.value = type === 'rim' ? 2.6 : (isBrush ? 0.7 : 1.0);
+        bp.frequency.setValueAtTime(type === 'rim' ? 1700 : (isLinn80s ? 1650 : (isNeoSoul ? 1950 : (isVintage ? 1750 : (isBrush ? 2400 : 2100)))), time);
+        bp.Q.value = type === 'rim' ? 2.6 : (isBrush ? 0.7 : (isNeoSoul ? 1.4 : (isLinn80s ? 0.85 : 1.0)));
         var nGain = audioCtx.createGain();
-        var nPeak = (type === 'rim' ? 0.15 : (isBrush ? 0.14 : 0.22)) * scale;
+        var nPeak = (type === 'rim' ? 0.15 : (isLinn80s ? 0.26 : (isBrush ? 0.14 : 0.22))) * scale;
         nGain.gain.setValueAtTime(nPeak, time);
-        nGain.gain.exponentialRampToValueAtTime(0.0001, time + (type === 'rim' ? 0.065 : (isBrush ? 0.18 : 0.14)));
+        if (isLinn80s && type === 'snare') {
+          nGain.gain.setValueAtTime(nPeak * 0.72, time + 0.08);
+          nGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.21);
+        } else {
+          nGain.gain.exponentialRampToValueAtTime(0.0001, time + (type === 'rim' ? 0.065 : (isNeoSoul ? 0.095 : (isBrush ? 0.18 : 0.14))));
+        }
         nSrc.connect(bp);
         bp.connect(nGain);
         nGain.connect(nodes.dry);
-        disconnectOnEnded(nSrc, nGain);
+        var snW = null;
+        if (isLinn80s && type === 'snare' && nodes.wet && nodes.wet !== nodes.dry) {
+          if (nodes.wetClap) {
+            nGain.connect(nodes.wetClap);
+          } else {
+            snW = audioCtx.createGain(); snW.gain.value = 0.22;
+            nGain.connect(snW); snW.connect(nodes.wet);
+          }
+        }
+        disconnectOnEnded(nSrc, nGain, snW);
         nSrc.start(time);
-        nSrc.stop(time + 0.20);
+        nSrc.stop(time + 0.23);
       }
       if (!isBrush || type === 'rim') {
         var sOsc = audioCtx.createOscillator();
         var sGain = audioCtx.createGain();
         sOsc.type = 'triangle';
-        sOsc.frequency.setValueAtTime(type === 'rim' ? 420 : (is808 ? 205 : 185), time);
-        sOsc.frequency.exponentialRampToValueAtTime(110, time + 0.06);
-        sGain.gain.setValueAtTime((type === 'rim' ? 0.11 : 0.16) * scale, time);
-        sGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
+        sOsc.frequency.setValueAtTime(type === 'rim' ? 420 : (isLinn80s ? 195 : (is808 ? 205 : 185)), time);
+        sOsc.frequency.exponentialRampToValueAtTime(isLinn80s ? 105 : 110, time + 0.06);
+        sGain.gain.setValueAtTime((type === 'rim' ? 0.11 : (isLinn80s ? 0.21 : 0.16)) * scale, time);
+        sGain.gain.exponentialRampToValueAtTime(0.0001, time + (isLinn80s ? 0.11 : 0.08));
         sOsc.connect(sGain);
         sGain.connect(nodes.dry);
         disconnectOnEnded(sOsc, sGain);
         sOsc.start(time);
-        sOsc.stop(time + 0.09);
+        sOsc.stop(time + 0.12);
       }
       return;
     }
@@ -1762,10 +2330,10 @@
       hSrc.buffer = nodes.noise;
       var hp = audioCtx.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(type === 'openHat' ? 6400 : (isVintage ? 5800 : 6800), time);
+      hp.frequency.setValueAtTime(type === 'openHat' ? 6400 : (isNeoSoul ? 5200 : (isLinn80s ? 7200 : (isVintage ? 5800 : 6800))), time);
       var hGain = audioCtx.createGain();
-      var peakH = (type === 'openHat' ? 0.11 : (isBrush ? 0.065 : 0.09)) * scale;
-      var decayH = type === 'openHat' ? 0.34 : 0.045;
+      var peakH = (type === 'openHat' ? 0.11 : (isBrush ? 0.065 : (isNeoSoul ? 0.075 : 0.09))) * scale;
+      var decayH = type === 'openHat' ? (isNeoSoul ? 0.26 : 0.34) : (isNeoSoul ? 0.038 : 0.045);
       hGain.gain.setValueAtTime(peakH, time);
       hGain.gain.exponentialRampToValueAtTime(0.0001, time + decayH);
       hSrc.connect(hp);
@@ -1807,8 +2375,8 @@
       var tmOsc = audioCtx.createOscillator();
       var tmGain = audioCtx.createGain();
       tmOsc.type = 'sine';
-      var f0 = type === 'tomHi' ? 210 : 142;
-      var f1 = type === 'tomHi' ? 125 : 82;
+      var f0 = type === 'tomHi' ? (isLinn80s ? 240 : 210) : (isLinn80s ? 165 : 142);
+      var f1 = type === 'tomHi' ? (isLinn80s ? 110 : 125) : (isLinn80s ? 74 : 82);
       tmOsc.frequency.setValueAtTime(f0, time);
       tmOsc.frequency.exponentialRampToValueAtTime(f1, time + 0.15);
       tmGain.gain.setValueAtTime(0.30 * scale, time);
