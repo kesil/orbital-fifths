@@ -2444,28 +2444,41 @@ button.bpm-readout:hover {
     bottom: 0;
     z-index: 45;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 3px;
-    padding: 5px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    padding: 5px max(4px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
     background: rgba(13, 18, 29, 0.96);
     backdrop-filter: blur(14px);
     border-top: 1px solid var(--border-strong);
   }
+  .desktop-only {
+    display: none !important;
+  }
   .mob-nav-btn {
     position: relative;
+    min-width: 0;
+    overflow: hidden;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 9px;
     min-height: 44px;
-    padding: 4px 2px;
+    padding: 4px 1px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
     color: var(--text-secondary);
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 600;
+  }
+  @media (max-width: 420px) {
+    .mob-nav-btn {
+      font-size: 9.5px;
+    }
+    .mob-nav-icon {
+      font-size: 14px;
+    }
   }
   #mob-songs-count {
     position: absolute;
@@ -4179,4 +4192,426 @@ a:focus-visible {
   .reverb-slider {
     width: 46px;
   }
+}
+
+/* v17 Single-Screen Zero-Scroll Easy-Touch Zen Mode */
+.zen-stage {
+  display: none;
+}
+
+html.is-zen-view,
+html.is-zen-view body {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+.studio-app[data-mobile-view="zen"] {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  padding: 12px 20px;
+  gap: 0;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 860px) {
+  .studio-app[data-mobile-view="zen"] {
+    padding: 6px 8px calc(62px + env(safe-area-inset-bottom)) 8px;
+  }
+}
+
+.studio-app[data-mobile-view="zen"] .studio-header,
+.studio-app[data-mobile-view="zen"] #mobile-prog-bar,
+.studio-app[data-mobile-view="zen"] .workbench-grid,
+.studio-app[data-mobile-view="zen"] .lower-melody-panel {
+  display: none !important;
+}
+
+.studio-app[data-mobile-view="zen"] .zen-stage {
+  display: grid;
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  grid-template-rows: auto auto minmax(0, 1.45fr) minmax(0, 0.72fr) auto;
+  gap: clamp(5px, 1vh, 10px);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.zen-top-bar {
+  display: grid;
+  grid-template-columns: minmax(52px, 0.9fr) minmax(74px, 1.2fr) auto 38px;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+
+.studio-select.zen-select {
+  min-height: 38px;
+  height: 38px;
+  padding: 2px 5px;
+  font-size: 13.5px;
+  font-weight: 700;
+  min-width: 0;
+  width: 100%;
+  background: #131b2b;
+  color: #f8fafc;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+}
+
+.zen-bpm-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.zen-icon-btn,
+.zen-exit-btn {
+  min-width: 38px;
+  width: 38px;
+  min-height: 38px;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 800;
+  background: #151e30;
+  color: #f8fafc;
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.zen-icon-btn:hover,
+.zen-exit-btn:hover,
+.zen-bpm-pill:hover,
+.zen-sec-pill:hover {
+  border-color: var(--cyan);
+}
+
+.zen-icon-btn.is-danger {
+  background: rgba(127, 29, 29, 0.35);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+
+.zen-icon-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.zen-bpm-pill {
+  min-height: 38px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: #151e30;
+  border: 1px solid rgba(245, 184, 65, 0.45);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.zen-prog-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: center;
+  min-height: 42px;
+  background: rgba(13, 18, 29, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 3px 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.zen-sec-pill {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.zen-prog-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  height: 36px;
+}
+
+.zen-prog-pill {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: #172033;
+  border: 1px solid var(--border-strong);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zen-prog-pill.is-selected {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.22);
+  color: #ffffff;
+}
+
+.zen-prog-pill.is-playing {
+  background: var(--gold);
+  border-color: #fde68a;
+  color: #0b0e14;
+}
+
+.zen-prog-empty {
+  font-size: 12px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+}
+
+.zen-hist-btns {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.zen-chord-pads {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: clamp(5px, 1vw, 10px);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.zen-chord-pad {
+  min-height: 0;
+  min-width: 0;
+  border-radius: 14px;
+  padding: clamp(6px, 1.2vh, 12px) 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  background: linear-gradient(180deg, #192338 0%, #101726 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.36);
+  color: #f8fafc;
+  transition: transform 0.08s ease, border-color 0.12s, box-shadow 0.12s;
+}
+
+.zen-chord-pad.func-tonic {
+  border-color: rgba(52, 211, 153, 0.58);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.2) 0%, #101826 100%);
+}
+
+.zen-chord-pad.func-subdominant {
+  border-color: rgba(56, 189, 248, 0.58);
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.2) 0%, #101826 100%);
+}
+
+.zen-chord-pad.func-dominant {
+  border-color: rgba(245, 184, 65, 0.62);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.22) 0%, #101826 100%);
+}
+
+.zen-chord-pad.func-borrowed,
+.zen-chord-pad.func-secondary {
+  border-color: rgba(167, 139, 250, 0.62);
+  background: linear-gradient(180deg, rgba(139, 92, 246, 0.22) 0%, #101826 100%);
+}
+
+.zen-chord-pad.is-playing,
+.zen-chord-pad:active {
+  border-color: #fde68a;
+  box-shadow: 0 0 0 2px rgba(245, 184, 65, 0.45), 0 0 18px rgba(245, 184, 65, 0.32);
+  transform: scale(0.985);
+}
+
+.zen-pad-roman {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  line-height: 1;
+}
+
+.zen-pad-sym {
+  font-size: clamp(16px, 2.8vh, 24px);
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.zen-pad-role {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.zen-melody-ribbon {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.zen-ribbon-key {
+  min-height: 0;
+  min-width: 0;
+  border-radius: 11px;
+  padding: clamp(5px, 0.9vh, 10px) 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #1b263b 0%, #0f172a 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+  overflow: hidden;
+}
+
+.zen-ribbon-key.is-chord-tone {
+  border-color: rgba(245, 184, 65, 0.62);
+  background: linear-gradient(180deg, rgba(245, 184, 65, 0.22) 0%, #11192b 100%);
+}
+
+.zen-ribbon-key.is-root {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.25) 0%, #11192b 100%);
+}
+
+.zen-ribbon-key.is-active,
+.zen-ribbon-key.is-playing {
+  background: linear-gradient(180deg, #f5b841 0%, #d97706 100%);
+  border-color: #ffffff;
+  color: #0b0e14;
+}
+
+.zen-key-deg {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  line-height: 1;
+}
+
+.zen-key-note {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1;
+}
+
+.zen-ribbon-key.is-active .zen-key-deg,
+.zen-ribbon-key.is-playing .zen-key-deg,
+.zen-ribbon-key.is-active .zen-key-note,
+.zen-ribbon-key.is-playing .zen-key-note {
+  color: #0b0e14;
+}
+
+.zen-action-dock {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.zen-dock-btn {
+  min-height: 46px;
+  height: clamp(44px, 6.2vh, 54px);
+  min-width: 0;
+  padding: 4px 2px;
+  border-radius: 11px;
+  background: #162032;
+  border: 1.5px solid var(--border-strong);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 400px) {
+  .zen-dock-btn {
+    font-size: 10.5px;
+  }
+}
+
+.zen-dock-btn.is-play {
+  background: linear-gradient(135deg, #f5b841, #e09619);
+  border-color: #fde68a;
+  color: #0b0e14;
+}
+
+.zen-dock-btn.is-play.is-playing {
+  background: var(--coral);
+  border-color: #fecdd3;
+  color: #0b0e14;
+}
+
+.zen-dock-btn.is-spark {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+
+.zen-dock-btn.is-active {
+  background: var(--gold-soft);
+  border-color: rgba(245, 184, 65, 0.65);
+  color: #fde68a;
+}
+
+.zen-chord-pad:focus-visible,
+.zen-ribbon-key:focus-visible,
+.zen-dock-btn:focus-visible,
+.zen-icon-btn:focus-visible,
+.zen-exit-btn:focus-visible,
+.zen-bpm-pill:focus-visible,
+.zen-sec-pill:focus-visible,
+.zen-prog-pill:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }

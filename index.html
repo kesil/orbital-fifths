@@ -51,6 +51,7 @@
 
         <div class="header-quick-btns">
           <button id="audio-unlock-btn" type="button" class="studio-btn is-sm is-danger is-hidden" title="Click to enable or unmute studio audio">🔇 Enable Audio</button>
+          <button id="zen-mode-btn" type="button" class="studio-btn is-sm is-cyan desktop-only" title="Open distraction-free single-screen Zen touch mode" aria-pressed="false">✧ Zen</button>
           <button id="tooltips-toggle-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Toggle rich music-theory &amp; songwriting suggestion hover tooltips" data-tip-title="Theory &amp; Suggestion Tooltips" data-tip-badge="Interactive Coach" data-tip-tone="cyan" data-tip-body="Shows rich harmonic theory, scale degrees, common tones, and songwriting suggestions whenever you hover over chords, wheel wedges, guitar frets, piano notes, or studio tools." data-tip-hint="Click to toggle generous hover explanations on or off.">💡 Tips</button>
           <button id="font-scale-btn" type="button" class="studio-btn is-sm" title="Cycle UI text size: Standard / Large / XL" aria-label="Cycle UI text size">Aa</button>
           <button id="cloud-status-btn" type="button" class="studio-btn is-sm is-cyan is-active" title="Google Cloud Vault &amp; API Billing Status">☁ Cloud</button>
@@ -653,6 +654,49 @@
         <div id="playable-piano" class="piano-stage-wrap"></div>
       </div>
     </section>
+
+    <!-- Single-Screen Zero-Scroll Easy-Touch Zen Mode Stage -->
+    <section id="zen-stage" class="zen-stage" aria-label="Zen Mode single-screen touch studio">
+      <div class="zen-top-bar">
+        <select id="zen-key-select" class="studio-select zen-select" aria-label="Zen key root"></select>
+        <select id="zen-mode-select" class="studio-select zen-select" aria-label="Zen scale mode">
+          <option value="major">Major</option>
+          <option value="minor">Minor</option>
+          <option value="dorian">Dorian</option>
+          <option value="mixolydian">Mixo</option>
+          <option value="lydian">Lydian</option>
+          <option value="phrygian">Phrygian</option>
+        </select>
+        <div class="zen-bpm-group" role="group" aria-label="Zen tempo controls">
+          <button id="zen-bpm-down-btn" type="button" class="zen-icon-btn" aria-label="Decrease tempo by 5 BPM">−</button>
+          <button id="zen-bpm-btn" type="button" class="zen-bpm-pill" aria-label="Current tempo, open tempo mixer">100 BPM</button>
+          <button id="zen-bpm-up-btn" type="button" class="zen-icon-btn" aria-label="Increase tempo by 5 BPM">+</button>
+        </div>
+        <button id="zen-exit-btn" type="button" class="zen-exit-btn" aria-label="Exit Zen mode to full studio" title="Return to full studio (Esc)">✕</button>
+      </div>
+
+      <div class="zen-prog-row">
+        <button id="zen-section-btn" type="button" class="zen-sec-pill" aria-label="Cycle song section">Verse</button>
+        <div id="zen-prog-strip" class="zen-prog-strip" role="group" aria-label="Active chord loop"></div>
+        <div class="zen-hist-btns">
+          <button id="zen-undo-btn" type="button" class="zen-icon-btn" aria-label="Undo last change" title="Undo">↶</button>
+          <button id="zen-clear-btn" type="button" class="zen-icon-btn is-danger" aria-label="Clear section chords and melody" title="Clear chords &amp; melody">✕</button>
+        </div>
+      </div>
+
+      <div id="zen-chord-pads" class="zen-chord-pads" role="group" aria-label="Zen harmonic touch pads"></div>
+
+      <div id="zen-melody-ribbon" class="zen-melody-ribbon" role="group" aria-label="Zen consonant melody touch ribbon"></div>
+
+      <div class="zen-action-dock" role="group" aria-label="Zen performance controls">
+        <button id="zen-play-btn" type="button" class="zen-dock-btn is-play" aria-label="Play or stop loop">▶ Loop</button>
+        <button id="zen-spark-btn" type="button" class="zen-dock-btn is-spark" aria-label="Spark instant chords, beat, and melody">✦ Spark</button>
+        <button id="zen-pad-mode-btn" type="button" class="zen-dock-btn" aria-pressed="true" aria-label="Toggle chord pad build or jam mode">+ Build</button>
+        <button id="zen-7ths-btn" type="button" class="zen-dock-btn" aria-pressed="false" aria-label="Toggle lush seventh chords">7ths</button>
+        <button id="zen-groove-btn" type="button" class="zen-dock-btn" aria-label="Cycle drum groove">🥁 Pop</button>
+        <button id="zen-sound-btn" type="button" class="zen-dock-btn" aria-label="Cycle instrument sound">🎹 Felt</button>
+      </div>
+    </section>
   </div>
 
   <!-- Sticky Mobile Bottom Nav & Transport Bar (shown on <= 860px) -->
@@ -664,6 +708,10 @@
     <button id="mob-nav-songs" type="button" class="mob-nav-btn">
       <span class="mob-nav-icon" aria-hidden="true">🎵</span>
       <span class="mob-nav-label">Songs <span id="mob-songs-count" class="mob-badge">0</span></span>
+    </button>
+    <button id="mob-nav-zen" type="button" class="mob-nav-btn">
+      <span class="mob-nav-icon" aria-hidden="true">✧</span>
+      <span class="mob-nav-label">Zen</span>
     </button>
     <button id="mob-play-btn" type="button" class="mob-nav-btn is-play">
       <span class="mob-nav-icon" aria-hidden="true">▶</span>

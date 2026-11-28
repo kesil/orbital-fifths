@@ -312,7 +312,14 @@ def verify_dom_and_syntax(html, script_srcs):
     expected_v15_ids = [
         "audio-unlock-btn", "volume-slider", "tempo-volume-slider", "tempo-volume-val",
     ]
-    for vid in expected_v3_ids + expected_v4_ids + expected_v5_ids + expected_v6_ids + expected_v7_ids + expected_v8_ids + expected_v9_ids + expected_v13_ids + expected_v14_ids + expected_v15_ids:
+    expected_v17_ids = [
+        "mob-nav-zen", "zen-mode-btn", "zen-stage", "zen-key-select", "zen-mode-select",
+        "zen-bpm-down-btn", "zen-bpm-btn", "zen-bpm-up-btn", "zen-exit-btn",
+        "zen-section-btn", "zen-prog-strip", "zen-undo-btn", "zen-clear-btn",
+        "zen-chord-pads", "zen-melody-ribbon", "zen-play-btn", "zen-spark-btn",
+        "zen-pad-mode-btn", "zen-7ths-btn", "zen-groove-btn", "zen-sound-btn",
+    ]
+    for vid in expected_v3_ids + expected_v4_ids + expected_v5_ids + expected_v6_ids + expected_v7_ids + expected_v8_ids + expected_v9_ids + expected_v13_ids + expected_v14_ids + expected_v15_ids + expected_v17_ids:
         assert vid in html_ids, f"Missing expected DOM id #{vid} in index.html"
 
     from html.parser import HTMLParser
