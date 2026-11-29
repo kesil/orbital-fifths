@@ -162,6 +162,123 @@
     return true;
   }
 
+  function scaleFitForChords(tonicPc, modeKey, chordList) {
+    var sc = Theory.getScalePcs(tonicPc, modeKey);
+    var inScale = 0;
+    var total = 0;
+    for (var i = 0; i < chordList.length; i++) {
+      var tones = chordList[i].chordTonePcs;
+      for (var j = 0; j < tones.length; j++) {
+        total++;
+        if (sc.indexOf(Theory.mod12(tones[j])) !== -1) inScale++;
+      }
+    }
+    return total ? inScale / total : 1;
+  }
+
+  // The melody must follow the chords that actually sound, not a stale UI key.
+  // Keep the user's key/mode when the progression fits it; otherwise use the key detected from the chords.
+  function resolveHarmonicKey(chords, keyInfo) {
+    var tonicPc = keyInfo && typeof keyInfo.tonicPc === 'number' ? Theory.mod12(keyInfo.tonicPc) : 0;
+    var modeKey = keyInfo && keyInfo.modeKey ? keyInfo.modeKey : 'major';
+    var list = (chords || []).map(function (c) {
+      return typeof c === 'string' ? Theory.parseChord(c) : c;
+    }).filter(function (c) {
+      return c && Array.isArray(c.chordTonePcs) && c.chordTonePcs.length > 0;
+    });
+    if (list.length === 0 || !Theory.detectKeyFromChords) {
+      return { tonicPc: tonicPc, modeKey: modeKey };
+    }
+    var curFit = scaleFitForChords(tonicPc, modeKey, list);
+    if (curFit >= 0.999) return { tonicPc: tonicPc, modeKey: modeKey };
+    var det = Theory.detectKeyFromChords(list);
+    if (det && typeof det.tonicPc === 'number') {
+      var detFit = scaleFitForChords(det.tonicPc, det.modeKey || 'major', list);
+      if (detFit > curFit + 0.0001) {
+        return { tonicPc: Theory.mod12(det.tonicPc), modeKey: det.modeKey || 'major' };
+      }
+    }
+    return { tonicPc: tonicPc, modeKey: modeKey };
+  }
+
+  // Locate the chord slot sounding at an eighth-step (wrapping when the melody is longer than the progression)
+  function chordSlotAtStep(layout, step, chordCount) {
+    var total = layout && layout.items && layout.items.length
+      ? layout.items[layout.items.length - 1].endEighth
+      : Math.max(1, chordCount) * STEPS_PER_BAR;
+    var base = Math.floor(step / total) * total;
+    var local = step - base;
+    if (layout && layout.items && layout.items.length && Theory.findChordIndexAtEighth) {
+      var idx = Theory.findChordIndexAtEighth(layout, local);
+      var it = layout.items[idx];
+      return { idx: idx, start: base + it.startEighth, end: base + it.endEighth };
+    }
+    var bar = Math.floor(local / STEPS_PER_BAR);
+    return { idx: bar % Math.max(1, chordCount), start: base + bar * STEPS_PER_BAR, end: base + (bar + 1) * STEPS_PER_BAR };
+  }
+
+  // A pitch that rubs against the chord: unsafe tension, or a long-held note a semitone under a chord tone (sour maj7 on triads).
+  function isRubAgainstChord(pc, chordObj, modeKey, heldSteps) {
+    if (!chordObj || !Array.isArray(chordObj.chordTonePcs) || chordObj.chordTonePcs.length === 0) return false;
+    var tones = chordObj.chordTonePcs;
+    var p = Theory.mod12(pc);
+    if (tones.indexOf(p) !== -1) return false;
+    if (!isSafeTensionForChord(p, chordObj, modeKey)) return true;
+    if (heldSteps >= 2) {
+      for (var i = 0; i < tones.length; i++) {
+        if (Theory.mod12(tones[i] - p) === 1) return true;
+      }
+    }
+    return false;
+  }
+
+  // Final consonance pass: re-voice any note that clashes with the chord under it and
+  // cut sustains that would ring into a following chord they clash with.
+  function polishMelodyConsonance(notes, chords, chordBeats, keyInfo, octaveShift) {
+    if (!Array.isArray(notes) || notes.length === 0 || !chords || chords.length === 0) return notes || [];
+    var chordObjs = chords.map(function (c) { return typeof c === 'string' ? Theory.parseChord(c) : c; });
+    if (chordObjs.some(function (c) { return !c; })) return notes;
+    var hk = resolveHarmonicKey(chordObjs, keyInfo);
+    var scalePcs = Theory.getScalePcs(hk.tonicPc, hk.modeKey);
+    var layout = Theory.getChordStepLayout ? Theory.getChordStepLayout(chordObjs.length, chordBeats) : null;
+    var bounds = getRangeBounds(octaveShift);
+    var lowMidi = bounds.lowMidi;
+    var highMidi = bounds.highMidi;
+    for (var b = 0; b < notes.length; b++) {
+      if (notes[b].midi < lowMidi) lowMidi = Math.max(36, notes[b].midi);
+      if (notes[b].midi > highMidi) highMidi = Math.min(96, notes[b].midi);
+    }
+    var sorted = notes.map(function (n) { return Object.assign({}, n); }).sort(function (a, b) { return a.step - b.step; });
+    for (var i = 0; i < sorted.length; i++) {
+      var n = sorted[i];
+      var len = Math.max(1, n.len || 1);
+      var slot = chordSlotAtStep(layout, n.step, chordObjs.length);
+      var ch = chordObjs[slot.idx % chordObjs.length];
+      var chordEnd = slot.end;
+      var heldInChord = Math.min(len, chordEnd - n.step);
+      if (isRubAgainstChord(n.midi, ch, hk.modeKey, heldInChord)) {
+        var info = getCandidatePitchesForStep(ch, scalePcs, lowMidi, highMidi, hk.tonicPc, hk.modeKey);
+        var isStrong = n.step === slot.start || n.step % 4 === 0 || heldInChord >= 2;
+        var pool = (isStrong ? info.chordMidis : info.pentMidis).filter(function (m) {
+          return !isRubAgainstChord(m, ch, hk.modeKey, heldInChord);
+        });
+        if (pool.length === 0) pool = info.chordMidis;
+        n.midi = pickClosestInPool(pool, n.midi);
+      }
+      // Never let a sustain ring into a following chord it clashes with
+      var end = n.step + len;
+      if (end > chordEnd) {
+        var nextSlot = chordSlotAtStep(layout, chordEnd, chordObjs.length);
+        var nextCh = chordObjs[nextSlot.idx % chordObjs.length];
+        if (isRubAgainstChord(n.midi, nextCh, hk.modeKey, end - chordEnd)) {
+          len = Math.max(1, chordEnd - n.step);
+        }
+      }
+      n.len = len;
+    }
+    return sorted;
+  }
+
   function getCandidatePitchesForStep(chordObj, scalePcs, lowMidi, highMidi, tonicPc, modeKey) {
     var chordPcs = (chordObj && chordObj.chordTonePcs && chordObj.chordTonePcs.length) ? chordObj.chordTonePcs : scalePcs;
     var localScalePcs = buildLocalScalePcs(chordObj, scalePcs, modeKey);
@@ -288,14 +405,13 @@
   }
 
   function generateMelody(style, chords, keyInfo, octaveShift, chordBeats, variationSeed) {
-    var resultNotes = generateMelodyCore(style, chords, keyInfo, octaveShift, variationSeed);
+    var hk = resolveHarmonicKey(chords, keyInfo);
+    var resultNotes = generateMelodyCore(style, chords, hk, octaveShift, variationSeed);
     if (chordBeats && chords && chords.length > 0 && chordBeats.some(function (b) { return b && b !== 4; })) {
       var bounds = getRangeBounds(octaveShift);
-      var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
-      var modeKey = keyInfo ? keyInfo.modeKey : 'major';
-      return remapNotesToChordLayout(resultNotes, chords, Theory.getScalePcs(tonicPc, modeKey), bounds.lowMidi, bounds.highMidi, tonicPc, modeKey, chordBeats);
+      resultNotes = remapNotesToChordLayout(resultNotes, chords, Theory.getScalePcs(hk.tonicPc, hk.modeKey), bounds.lowMidi, bounds.highMidi, hk.tonicPc, hk.modeKey, chordBeats);
     }
-    return resultNotes;
+    return polishMelodyConsonance(resultNotes, chords, chordBeats, hk, octaveShift);
   }
 
   function generateMelodyCore(style, chords, keyInfo, octaveShift, variationSeed) {
@@ -501,7 +617,8 @@
         var hCh = activeChords[hb];
         var hInfo = getCandidatePitchesForStep(hCh, scalePcs, lowMidi, highMidi, tonicPc, modeKey);
         var rawPedal = (seed % 3 === 2) ? anchorTonic : anchorFive;
-        var pedalSafe = hInfo.scaleMidis.indexOf(rawPedal) !== -1;
+        // A repeated pedal behaves like a sustained note: it must not sit a semitone under a chord tone (e.g. E over F)
+        var pedalSafe = hInfo.scaleMidis.indexOf(rawPedal) !== -1 && !isRubAgainstChord(rawPedal, hCh, modeKey, 2);
         var barPedal = pedalSafe ? rawPedal : pickClosestInPool(hInfo.chordMidis, rawPedal);
         var barLift = hInfo.scaleMidis.indexOf(liftPitch) !== -1 ? liftPitch : pickClosestInPool(hInfo.pentMidis, liftPitch);
         var hPat = (hb % 4 === 3) ? [0, 2, 4] : normPat;
@@ -638,8 +755,9 @@
   function generateMelodyFromLyrics(lyricLines, chords, keyInfo, octaveShift, barsPerLine, chordBeats) {
     var lines = (lyricLines || []).filter(function (l) { return l && l.trim(); });
     var bounds = getRangeBounds(octaveShift);
-    var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
-    var modeKey = keyInfo ? keyInfo.modeKey : 'major';
+    keyInfo = resolveHarmonicKey(chords, keyInfo);
+    var tonicPc = keyInfo.tonicPc;
+    var modeKey = keyInfo.modeKey;
     var scalePcs = Theory.getScalePcs(tonicPc, modeKey);
     var bpl = Math.max(1, barsPerLine || 1);
 
@@ -714,7 +832,7 @@
       }
     }
 
-    return notes;
+    return polishMelodyConsonance(notes, chords, chordBeats, keyInfo, octaveShift);
   }
 
   function mutateMelody(existingNotes, chords, keyInfo, octaveShift, chordBeats) {
@@ -722,12 +840,13 @@
       return generateMelody('hitHook', chords, keyInfo, octaveShift, chordBeats);
     }
     var bounds = getRangeBounds(octaveShift);
-    var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
-    var modeKey = keyInfo ? keyInfo.modeKey : 'major';
+    keyInfo = resolveHarmonicKey(chords, keyInfo);
+    var tonicPc = keyInfo.tonicPc;
+    var modeKey = keyInfo.modeKey;
     var scalePcs = Theory.getScalePcs(tonicPc, modeKey);
     var layout = (Theory.getChordStepLayout && chords && chords.length) ? Theory.getChordStepLayout(chords.length, chordBeats) : null;
 
-    return existingNotes.map(function (n) {
+    var mutated = existingNotes.map(function (n) {
       if (Math.random() > 0.30) return Object.assign({}, n);
       var barIdx = layout ? Theory.findChordIndexAtEighth(layout, n.step) : Math.floor(n.step / 8);
       var ch = (chords && chords.length) ? chords[barIdx % chords.length] : null;
@@ -744,6 +863,7 @@
         vel: n.vel
       };
     });
+    return polishMelodyConsonance(mutated, chords, chordBeats, keyInfo, octaveShift);
   }
 
   function syncopateMelody(existingNotes, totalSteps) {
@@ -764,8 +884,9 @@
   function echoMotifBar1To3(existingNotes, chords, keyInfo, octaveShift, chordBeats) {
     if (!existingNotes || existingNotes.length === 0) return existingNotes || [];
     var bounds = getRangeBounds(octaveShift);
-    var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
-    var modeKey = keyInfo ? keyInfo.modeKey : 'major';
+    keyInfo = resolveHarmonicKey(chords, keyInfo);
+    var tonicPc = keyInfo.tonicPc;
+    var modeKey = keyInfo.modeKey;
     var scalePcs = Theory.getScalePcs(tonicPc, modeKey);
     var layout = (Theory.getChordStepLayout && chords && chords.length) ? Theory.getChordStepLayout(chords.length, chordBeats) : null;
     if (layout && layout.items.length < 3) return existingNotes.slice();
@@ -802,7 +923,7 @@
     }
 
     var kept = existingNotes.filter(function (n) { return n.step < item2.startEighth || n.step >= item2.endEighth; });
-    return kept.concat(echoed).sort(function (a, b) { return a.step - b.step; });
+    return polishMelodyConsonance(kept.concat(echoed).sort(function (a, b) { return a.step - b.step; }), chords, chordBeats, keyInfo, octaveShift);
   }
 
   function snapMelodyToKey(existingNotes, chords, keyInfo, octaveShift, chordBeats) {
@@ -817,8 +938,9 @@
         if (em > maxMidi) maxMidi = Math.min(88, em);
       }
     }
-    var tonicPc = keyInfo ? keyInfo.tonicPc : 0;
-    var modeKey = keyInfo ? keyInfo.modeKey : 'major';
+    keyInfo = resolveHarmonicKey(chords, keyInfo);
+    var tonicPc = keyInfo.tonicPc;
+    var modeKey = keyInfo.modeKey;
     var scalePcs = Theory.getScalePcs(tonicPc, modeKey);
     var layout = (Theory.getChordStepLayout && chords && chords.length) ? Theory.getChordStepLayout(chords.length, chordBeats) : null;
 
@@ -1447,6 +1569,8 @@
     STEPS_PER_BAR: STEPS_PER_BAR,
     buildLocalScalePcs: buildLocalScalePcs,
     isSafeTensionForChord: isSafeTensionForChord,
+    resolveHarmonicKey: resolveHarmonicKey,
+    polishMelodyConsonance: polishMelodyConsonance,
     normalizeSectionMelody: normalizeSectionMelody,
     remapNotesToChordLayout: remapNotesToChordLayout,
     generateMelody: generateMelody,

@@ -666,19 +666,47 @@
     var rawDiff = Theory.mod12(curTonic - oldTonic);
     var signedDiff = rawDiff > 6 ? rawDiff - 12 : rawDiff;
     var octShift = (state.octaveShift || 0) * 12;
-    var lowBound = signedDiff !== 0 ? (60 + octShift) : 48;
-    var highBound = signedDiff !== 0 ? (76 + octShift) : 88;
-
-    var working = sec.melodyNotes.map(function (nt) {
-      var m = nt.midi + signedDiff;
-      while (m < lowBound && m + 12 <= highBound) m += 12;
-      while (m > highBound && m - 12 >= lowBound) m -= 12;
-      m = Math.max(lowBound, Math.min(highBound, m));
-      return { step: nt.step, midi: m, len: nt.len || 1, vel: nt.vel || 0.84 };
-    });
-
     var secChords = (sec.chords || []).map(function (c) { return Theory.parseChord(c); }).filter(Boolean);
     var curBeats = getChordBeatsForSection(sec);
+
+    function shiftMelody(diff) {
+      var lowBound = diff !== 0 ? (60 + octShift) : 48;
+      var highBound = diff !== 0 ? (76 + octShift) : 88;
+      return sec.melodyNotes.map(function (nt) {
+        var m = nt.midi + diff;
+        while (m < lowBound && m + 12 <= highBound) m += 12;
+        while (m > highBound && m - 12 >= lowBound) m -= 12;
+        m = Math.max(lowBound, Math.min(highBound, m));
+        return { step: nt.step, midi: m, len: nt.len || 1, vel: nt.vel || 0.84 };
+      });
+    }
+
+    // A key change only moves the melody when the chords moved with it. Relabelling the key
+    // (dropdown, bezel, auto-detect flip) leaves the chords in place, so transposing the melody
+    // would pull it away from the harmony. Keep whichever version fits the current chords best.
+    function melodyFitScore(notes) {
+      if (secChords.length === 0 || !Theory.getChordStepLayout) return 0;
+      var lay = Theory.getChordStepLayout(secChords.length, curBeats);
+      var hk = Melody.resolveHarmonicKey ? Melody.resolveHarmonicKey(secChords, { tonicPc: curTonic, modeKey: state.modeKey }) : { tonicPc: curTonic, modeKey: state.modeKey };
+      var sc = Theory.getScalePcs(hk.tonicPc, hk.modeKey);
+      var total = lay.totalEighthSteps || (secChords.length * 8);
+      var score = 0;
+      for (var i = 0; i < notes.length; i++) {
+        var ch = secChords[Theory.findChordIndexAtEighth(lay, notes[i].step % total)];
+        if (!ch) continue;
+        var pc = Theory.mod12(notes[i].midi);
+        if (ch.chordTonePcs.indexOf(pc) !== -1) score += 2;
+        else if (sc.indexOf(pc) !== -1 && (!Melody.isSafeTensionForChord || Melody.isSafeTensionForChord(pc, ch, hk.modeKey))) score += 1;
+        else score -= 2;
+      }
+      return score;
+    }
+
+    var working = shiftMelody(0);
+    if (signedDiff !== 0) {
+      var shifted = shiftMelody(signedDiff);
+      if (melodyFitScore(shifted) > melodyFitScore(working)) working = shifted;
+    }
     if (prevLayoutChords && prevLayoutChords.length > 0 && secChords.length > 0 && Theory.getChordStepLayout) {
       var oldLayout = Theory.getChordStepLayout(prevLayoutChords.length, prevLayoutBeats);
       var canonNotes = [];
@@ -703,6 +731,9 @@
 
     var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
     var snapped = Melody.snapMelodyToKey(working, secChords, analysis, state.octaveShift, curBeats);
+    if (Melody.polishMelodyConsonance && secChords.length > 0) {
+      snapped = Melody.polishMelodyConsonance(snapped, secChords, curBeats, analysis, state.octaveShift);
+    }
     var maxSteps = (secChords.length > 0 && Theory.getChordStepLayout)
       ? Theory.getChordStepLayout(secChords.length, curBeats).totalEighthSteps
       : 0;
@@ -4853,11 +4884,14 @@
         for (var st = 0; st < stCount; st++) stepToSym.push(sym);
       }
     }
+    var hKey = (Melody && Melody.resolveHarmonicKey)
+      ? Melody.resolveHarmonicKey(chordObjs, { tonicPc: state.tonicPc, modeKey: state.modeKey })
+      : { tonicPc: state.tonicPc, modeKey: state.modeKey };
     return melodyNotes.map(function (n) {
       var cSym = stepToSym[n.step] || '';
       return {
         step: n.step,
-        midi: Theory.getDiatonicHarmonyMidi(n.midi, 2, state.tonicPc, state.modeKey, cSym),
+        midi: Theory.getDiatonicHarmonyMidi(n.midi, 2, hKey.tonicPc, hKey.modeKey, cSym),
         len: n.len,
         vel: n.vel
       };
