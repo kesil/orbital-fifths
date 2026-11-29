@@ -119,10 +119,37 @@
     var labelBaseCls = isZen ? 'zen-cof-chord-label' : 'cof-chord-label';
     var bezelBaseCls = isZen ? 'zen-cof-bezel-slot' : 'cof-bezel-slot';
     var lastTouchInfo = { t: 0, x: -999, y: -999 };
+    var currentBaseRotDeg = 0;
+    var userSpinDeg = 0;
+    var lastKeyZoomSig = '';
+    var spinSession = null;
+    var lastSpinEndTime = 0;
+    var spinMoveRaf = null;
+    var spinInertiaRaf = null;
+    var activePressCancelFns = [];
+
     function isSyntheticTouchGhost(ev) {
       return (Date.now() - lastTouchInfo.t < 450) &&
         Math.abs(ev.clientX - lastTouchInfo.x) < 14 &&
         Math.abs(ev.clientY - lastTouchInfo.y) < 14;
+    }
+
+    function isSpinDraggingNow() {
+      return Boolean((spinSession && spinSession.dragging) || (performance.now() - lastSpinEndTime < 80));
+    }
+
+    function stopSpinInertia() {
+      if (spinInertiaRaf !== null) {
+        global.cancelAnimationFrame(spinInertiaRaf);
+        spinInertiaRaf = null;
+      }
+    }
+
+    function cancelPendingPresses() {
+      for (var cpi = 0; cpi < activePressCancelFns.length; cpi++) {
+        try { activePressCancelFns[cpi](); } catch (e) {}
+      }
+      activePressCancelFns = [];
     }
 
     var svg = svgEl('svg', {
@@ -217,14 +244,19 @@
 
       (function (slotIdx, bezelEl) {
         var bTouch = null;
+        var bMouse = null;
         bezelEl.addEventListener('pointerdown', function (ev) {
           if (ev.pointerType !== 'mouse') {
-            bTouch = { x: ev.clientX, y: ev.clientY, moved: false };
+            bTouch = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
             return;
           }
           if (isSyntheticTouchGhost(ev)) return;
           if (ev.button !== 0) return;
           ev.preventDefault();
+          if (isZen) {
+            bMouse = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+            return;
+          }
           bezelSlots.forEach(function (bs) {
             bs.group.setAttribute('tabindex', bs.index === slotIdx ? '0' : '-1');
           });
@@ -232,23 +264,39 @@
           if (onBezelSelect) onBezelSelect(slotIdx);
         });
         bezelEl.addEventListener('pointermove', function (ev) {
-          if (bTouch && Math.hypot(ev.clientX - bTouch.x, ev.clientY - bTouch.y) > 20) {
+          if (bTouch && ev.pointerType !== 'mouse' && bTouch.pointerId === ev.pointerId && Math.hypot(ev.clientX - bTouch.x, ev.clientY - bTouch.y) > 10) {
             bTouch.moved = true;
+          }
+          if (bMouse && ev.pointerType === 'mouse' && bMouse.pointerId === ev.pointerId && Math.hypot(ev.clientX - bMouse.x, ev.clientY - bMouse.y) > 10) {
+            bMouse.moved = true;
           }
         });
         bezelEl.addEventListener('pointerup', function (ev) {
-          if (ev.pointerType !== 'mouse' && bTouch) {
-            var moved = bTouch.moved;
+          if (ev.pointerType !== 'mouse' && bTouch && bTouch.pointerId === ev.pointerId) {
+            var moved = bTouch.moved || isSpinDraggingNow();
             bTouch = null;
             if (!moved) {
               if (ev.cancelable) ev.preventDefault();
               lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
               if (onBezelSelect) onBezelSelect(slotIdx);
             }
+            return;
+          }
+          if (isZen && ev.pointerType === 'mouse' && bMouse && bMouse.pointerId === ev.pointerId) {
+            var mMoved = bMouse.moved || isSpinDraggingNow() || Math.hypot(ev.clientX - bMouse.x, ev.clientY - bMouse.y) > 10;
+            bMouse = null;
+            if (!mMoved) {
+              bezelSlots.forEach(function (bs) {
+                bs.group.setAttribute('tabindex', bs.index === slotIdx ? '0' : '-1');
+              });
+              bezelEl.focus({ preventScroll: true });
+              if (onBezelSelect) onBezelSelect(slotIdx);
+            }
           }
         });
         bezelEl.addEventListener('pointercancel', function () {
           bTouch = null;
+          bMouse = null;
         });
         bezelEl.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter' || ev.key === ' ') {
@@ -328,12 +376,26 @@
         // Bind low-latency mouse pointerdown + scroll-safe touch/pen tap / 520ms long-press + keyboard
         (function (rKey, idx, groupEl) {
           var touchState = null;
+          var mouseState = null;
 
           function triggerFlash() {
             groupEl.classList.add('is-pressed');
             setTimeout(function () {
               groupEl.classList.remove('is-pressed');
             }, 180);
+          }
+
+          function clearLocalPress() {
+            if (touchState) {
+              touchState.moved = true;
+              if (touchState.timer) {
+                clearTimeout(touchState.timer);
+                touchState.timer = null;
+              }
+            }
+            if (mouseState) {
+              mouseState.moved = true;
+            }
           }
 
           groupEl.addEventListener('pointerdown', function (ev) {
@@ -349,7 +411,7 @@
               // Differentiate tap vs drag vs 520ms long-press per pointerId
               var state = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false, longPressed: false, previewedAudio: didPreview, timer: null };
               state.timer = setTimeout(function () {
-                if (!state.moved && touchState === state) {
+                if (!state.moved && !isSpinDraggingNow() && touchState === state) {
                   state.longPressed = true;
                   lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
                   triggerFlash();
@@ -357,6 +419,7 @@
                 }
               }, 520);
               touchState = state;
+              if (isZen) activePressCancelFns.push(clearLocalPress);
               return;
             }
             if (isSyntheticTouchGhost(ev)) return;
@@ -368,6 +431,11 @@
             }
             if (ev.button !== 0) return;
             ev.preventDefault();
+            if (isZen) {
+              mouseState = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, shiftKey: ev.shiftKey, moved: false };
+              activePressCancelFns.push(clearLocalPress);
+              return;
+            }
             Object.keys(wedgeRefs).forEach(function (wk) {
               if (wedgeRefs[wk] && wedgeRefs[wk].group) {
                 wedgeRefs[wk].group.setAttribute('tabindex', wk === (rKey + '-' + idx) ? '0' : '-1');
@@ -379,44 +447,71 @@
           });
 
           groupEl.addEventListener('pointermove', function (ev) {
-            if (!touchState || ev.pointerType === 'mouse' || touchState.pointerId !== ev.pointerId) return;
-            if (Math.hypot(ev.clientX - touchState.x, ev.clientY - touchState.y) > 20) {
-              touchState.moved = true;
-              if (touchState.timer) {
-                clearTimeout(touchState.timer);
-                touchState.timer = null;
+            if (touchState && ev.pointerType !== 'mouse' && touchState.pointerId === ev.pointerId) {
+              if (Math.hypot(ev.clientX - touchState.x, ev.clientY - touchState.y) > (isZen ? 10 : 20)) {
+                touchState.moved = true;
+                if (touchState.timer) {
+                  clearTimeout(touchState.timer);
+                  touchState.timer = null;
+                }
+              }
+              return;
+            }
+            if (isZen && mouseState && ev.pointerType === 'mouse' && mouseState.pointerId === ev.pointerId) {
+              if (Math.hypot(ev.clientX - mouseState.x, ev.clientY - mouseState.y) > 10) {
+                mouseState.moved = true;
               }
             }
           });
 
           groupEl.addEventListener('pointerup', function (ev) {
-            if (!touchState || ev.pointerType === 'mouse' || touchState.pointerId !== ev.pointerId) return;
-            var st = touchState;
-            touchState = null;
-            if (st.timer) {
-              clearTimeout(st.timer);
-              st.timer = null;
-            }
-            if (st.longPressed) {
-              if (ev.cancelable) ev.preventDefault();
-              lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
-              if (Audio && Audio.ensureContext) Audio.ensureContext();
+            if (touchState && ev.pointerType !== 'mouse' && touchState.pointerId === ev.pointerId) {
+              var st = touchState;
+              touchState = null;
+              if (st.timer) {
+                clearTimeout(st.timer);
+                st.timer = null;
+              }
+              if (st.longPressed) {
+                if (ev.cancelable) ev.preventDefault();
+                lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+                if (Audio && Audio.ensureContext) Audio.ensureContext();
+                return;
+              }
+              if (!st.moved && !isSpinDraggingNow()) {
+                if (ev.cancelable) ev.preventDefault();
+                lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+                if (!st.previewedAudio) triggerFlash();
+                onWedgeActivate(rKey, idx, { auditionOnly: false, skipAudio: st.previewedAudio, event: ev });
+              }
               return;
             }
-            if (!st.moved) {
-              if (ev.cancelable) ev.preventDefault();
-              lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
-              if (!st.previewedAudio) triggerFlash();
-              onWedgeActivate(rKey, idx, { auditionOnly: false, skipAudio: st.previewedAudio, event: ev });
+            if (isZen && mouseState && ev.pointerType === 'mouse' && mouseState.pointerId === ev.pointerId) {
+              var ms = mouseState;
+              mouseState = null;
+              if (!ms.moved && !isSpinDraggingNow() && Math.hypot(ev.clientX - ms.x, ev.clientY - ms.y) <= 10) {
+                Object.keys(wedgeRefs).forEach(function (wk) {
+                  if (wedgeRefs[wk] && wedgeRefs[wk].group) {
+                    wedgeRefs[wk].group.setAttribute('tabindex', wk === (rKey + '-' + idx) ? '0' : '-1');
+                  }
+                });
+                groupEl.focus({ preventScroll: true });
+                triggerFlash();
+                onWedgeActivate(rKey, idx, { auditionOnly: ms.shiftKey, event: ev });
+              }
             }
           });
 
           groupEl.addEventListener('pointercancel', function (ev) {
-            if (!touchState || (ev && touchState.pointerId !== ev.pointerId)) return;
-            if (touchState.timer) {
-              clearTimeout(touchState.timer);
+            if (touchState && (!ev || touchState.pointerId === ev.pointerId)) {
+              if (touchState.timer) {
+                clearTimeout(touchState.timer);
+              }
+              touchState = null;
             }
-            touchState = null;
+            if (mouseState && (!ev || mouseState.pointerId === ev.pointerId)) {
+              mouseState = null;
+            }
           });
 
           groupEl.addEventListener('contextmenu', function (ev) {
@@ -599,6 +694,155 @@
 
     var lastStaticWedgeSig = null;
 
+    function getWheelCenterClient() {
+      try {
+        if (svg.createSVGPoint && svg.getScreenCTM) {
+          var ctm = svg.getScreenCTM();
+          if (ctm) {
+            var pt = svg.createSVGPoint();
+            pt.x = CX;
+            pt.y = CY;
+            var scr = pt.matrixTransform(ctm);
+            if (Number.isFinite(scr.x) && Number.isFinite(scr.y)) {
+              return { x: scr.x, y: scr.y };
+            }
+          }
+        }
+      } catch (e) {}
+      var r = svg.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+
+    function applyWheelRotation(deg) {
+      var rounded = Math.abs(deg) < 0.05 ? 0 : Math.round(deg * 100) / 100;
+      rotatableLayer.setAttribute('transform', rounded ? ('rotate(' + rounded + ' ' + CX + ' ' + CY + ')') : '');
+      for (var bIdx = 0; bIdx < bezelSlots.length; bIdx++) {
+        var bs = bezelSlots[bIdx];
+        if (rounded) {
+          bs.text.setAttribute('transform', 'rotate(' + (-rounded) + ' ' + bs.pos.x.toFixed(2) + ' ' + bs.pos.y.toFixed(2) + ')');
+        } else {
+          bs.text.removeAttribute('transform');
+        }
+      }
+      var wKeys = Object.keys(wedgeRefs);
+      for (var wi = 0; wi < wKeys.length; wi++) {
+        var ref = wedgeRefs[wKeys[wi]];
+        if (!ref) continue;
+        if (rounded) {
+          ref.labelText.setAttribute('transform', 'rotate(' + (-rounded) + ' ' + ref.lblPos.x.toFixed(2) + ' ' + ref.lblPos.y.toFixed(2) + ')');
+          ref.romanText.setAttribute('transform', 'rotate(' + (-rounded) + ' ' + ref.romPos.x.toFixed(2) + ' ' + ref.romPos.y.toFixed(2) + ')');
+        } else {
+          ref.labelText.removeAttribute('transform');
+          ref.romanText.removeAttribute('transform');
+        }
+      }
+    }
+
+    function startSpinInertia(initialVel) {
+      stopSpinInertia();
+      var vel = Math.max(-0.85, Math.min(0.85, initialVel));
+      var lastTs = performance.now();
+      function step(now) {
+        var dt = Math.min(48, Math.max(1, now - lastTs));
+        lastTs = now;
+        userSpinDeg += vel * dt;
+        applyWheelRotation(currentBaseRotDeg + userSpinDeg);
+        vel *= Math.pow(0.92, dt / 16.67);
+        if (Math.abs(vel) >= 0.015) {
+          spinInertiaRaf = global.requestAnimationFrame(step);
+        } else {
+          spinInertiaRaf = null;
+        }
+      }
+      spinInertiaRaf = global.requestAnimationFrame(step);
+    }
+
+    if (isZen) {
+      var onSpinMove = function (ev) {
+        if (!spinSession || ev.pointerId !== spinSession.pointerId) return;
+        var moveDist = Math.hypot(ev.clientX - spinSession.startX, ev.clientY - spinSession.startY);
+        if (!spinSession.dragging) {
+          if (moveDist <= 10) return;
+          spinSession.dragging = true;
+          svg.classList.add('is-spinning');
+          cancelPendingPresses();
+        }
+        if (ev.cancelable) ev.preventDefault();
+        var dx = ev.clientX - spinSession.center.x;
+        var dy = ev.clientY - spinSession.center.y;
+        if (Math.hypot(dx, dy) < 18) return;
+        var curAngle = Math.atan2(dy, dx) * (180 / Math.PI);
+        var dAng = curAngle - spinSession.lastAngle;
+        if (dAng > 180) dAng -= 360;
+        if (dAng < -180) dAng += 360;
+        var now = performance.now();
+        var dt = Math.max(1, now - spinSession.lastTime);
+        userSpinDeg += dAng;
+        spinSession.velDegPerMs = spinSession.velDegPerMs * 0.45 + (dAng / dt) * 0.55;
+        spinSession.lastAngle = curAngle;
+        spinSession.lastTime = now;
+        if (spinMoveRaf === null) {
+          spinMoveRaf = global.requestAnimationFrame(function () {
+            spinMoveRaf = null;
+            applyWheelRotation(currentBaseRotDeg + userSpinDeg);
+          });
+        }
+      };
+
+      var onSpinEnd = function (ev) {
+        if (!spinSession || ev.pointerId !== spinSession.pointerId) return;
+        var wasDragging = spinSession.dragging;
+        var vel = spinSession.velDegPerMs;
+        var idleMs = performance.now() - spinSession.lastTime;
+        var pType = spinSession.pointerType;
+        spinSession = null;
+        svg.classList.remove('is-spinning');
+        global.removeEventListener('pointermove', onSpinMove);
+        global.removeEventListener('pointerup', onSpinEnd);
+        global.removeEventListener('pointercancel', onSpinEnd);
+        activePressCancelFns = [];
+        if (spinMoveRaf !== null) {
+          global.cancelAnimationFrame(spinMoveRaf);
+          spinMoveRaf = null;
+          applyWheelRotation(currentBaseRotDeg + userSpinDeg);
+        }
+        if (wasDragging) {
+          lastSpinEndTime = performance.now();
+          if (pType !== 'mouse') {
+            lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+          }
+          if (ev.type === 'pointerup' && idleMs < 90 && Math.abs(vel) > 0.04) {
+            startSpinInertia(vel);
+          }
+        }
+      };
+
+      svg.addEventListener('pointerdown', function (ev) {
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        if (ev.pointerType === 'mouse' && isSyntheticTouchGhost(ev)) return;
+        if (hubKeyGroup && ev.target && hubKeyGroup.contains(ev.target)) return;
+        if (spinSession) return;
+        stopSpinInertia();
+        var ctr = getWheelCenterClient();
+        var dx0 = ev.clientX - ctr.x;
+        var dy0 = ev.clientY - ctr.y;
+        spinSession = {
+          pointerId: ev.pointerId,
+          pointerType: ev.pointerType,
+          startX: ev.clientX,
+          startY: ev.clientY,
+          center: ctr,
+          lastAngle: Math.atan2(dy0, dx0) * (180 / Math.PI),
+          lastTime: performance.now(),
+          velDegPerMs: 0,
+          dragging: false
+        };
+        global.addEventListener('pointermove', onSpinMove, { passive: false });
+        global.addEventListener('pointerup', onSpinEnd);
+        global.addEventListener('pointercancel', onSpinEnd);
+      });
+    }
+
     function update(state) {
       var analysis = state.wheelAnalysis;
       var progressionChords = state.progressionChords || [];
@@ -607,7 +851,14 @@
       var nextSuggestions = state.nextSuggestions || [];
       var extMode = state.extMode || 'triad';
       var zoomToKey = Boolean(state.zoomToKey);
-      var rotDeg = zoomToKey ? -(analysis.kCenter * 30) : 0;
+      currentBaseRotDeg = zoomToKey ? -(analysis.kCenter * 30) : 0;
+      var keyZoomSig = analysis.tonicPc + '|' + analysis.modeKey + '|' + (zoomToKey ? '1' : '0');
+      if (isZen && keyZoomSig !== lastKeyZoomSig) {
+        stopSpinInertia();
+        userSpinDeg = 0;
+        lastKeyZoomSig = keyZoomSig;
+      }
+      var rotDeg = currentBaseRotDeg + (isZen ? userSpinDeg : 0);
 
       var sugSigParts = [];
       for (var sg = 0; sg < Math.min(3, nextSuggestions.length); sg++) {
@@ -631,7 +882,7 @@
       if (refreshAllWedgeMeta) {
         svg.setAttribute('viewBox', zoomToKey ? '64 4 632 456' : '0 0 760 760');
         svg.classList.toggle('is-key-zoomed', zoomToKey);
-        rotatableLayer.setAttribute('transform', rotDeg ? ('rotate(' + rotDeg + ' ' + CX + ' ' + CY + ')') : '');
+        applyWheelRotation(rotDeg);
         hubNotesText.setAttribute('y', String(zoomToKey ? (CY + 42) : (CY + 48)));
         if (hubBackdropCircle) hubBackdropCircle.setAttribute('r', '118');
       }
@@ -892,7 +1143,15 @@
     }
 
     return {
-      update: update
+      update: update,
+      resetSpin: function () {
+        stopSpinInertia();
+        userSpinDeg = 0;
+        applyWheelRotation(currentBaseRotDeg);
+      },
+      getRotationDeg: function () {
+        return currentBaseRotDeg + (isZen ? userSpinDeg : 0);
+      }
     };
   }
 
