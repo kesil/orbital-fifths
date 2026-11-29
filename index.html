@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-font-scale="md">
+<html lang="en" class="is-zen-view" data-font-scale="md">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -21,7 +21,7 @@
 </head>
 <body>
   <a href="#main-workbench" class="skip-link">Skip to Circle of Fifths &amp; Studio</a>
-  <div id="studio-app" class="studio-app" data-mobile-view="wheel">
+  <div id="studio-app" class="studio-app" data-mobile-view="zen">
     <!-- Top Studio Header -->
     <header class="studio-header">
       <div class="header-primary-row">
@@ -755,7 +755,7 @@
 
   <!-- Sticky Mobile Bottom Nav & Transport Bar (shown on <= 860px) -->
   <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile workspace navigation">
-    <button id="mob-nav-wheel" type="button" class="mob-nav-btn is-active">
+    <button id="mob-nav-wheel" type="button" class="mob-nav-btn">
       <span class="mob-nav-icon" aria-hidden="true">◎</span>
       <span class="mob-nav-label">Wheel</span>
     </button>
@@ -763,7 +763,7 @@
       <span class="mob-nav-icon" aria-hidden="true">🎵</span>
       <span class="mob-nav-label">Songs <span id="mob-songs-count" class="mob-badge">0</span></span>
     </button>
-    <button id="mob-nav-zen" type="button" class="mob-nav-btn">
+    <button id="mob-nav-zen" type="button" class="mob-nav-btn is-active" aria-current="page">
       <span class="mob-nav-icon" aria-hidden="true">✧</span>
       <span class="mob-nav-label">Zen</span>
     </button>

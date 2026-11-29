@@ -220,7 +220,7 @@
   var toastTimer = null;
   var visibleSongLimit = 50;
   var lastMatchSignature = '';
-  var mobileView = 'wheel';
+  var mobileView = 'zen';
   var historyStack = [];
   var redoStack = [];
   var sectionVariationCount = 0;
@@ -798,7 +798,6 @@
     }
     var aff = Theory.getKeyAffectProfile ? Theory.getKeyAffectProfile(state.tonicPc, state.modeKey) : null;
     showToast('Key set to ' + (aff ? (aff.keyLabel + ' — ' + aff.archetype) : (tonicSlot.major + ' (' + tonicSlot.keySig + ')')));
-    if (zenWheelController && zenWheelController.resetSpin) zenWheelController.resetSpin();
     saveState();
     renderAll();
   }
@@ -9489,7 +9488,6 @@
           selectedChordObj = tChord;
           playChordObject(tChord);
         }
-        if (zenWheelController && zenWheelController.resetSpin) zenWheelController.resetSpin();
         saveState();
         renderAll();
       });
@@ -9507,7 +9505,6 @@
           selectedChordObj = tChord;
           playChordObject(tChord);
         }
-        if (zenWheelController && zenWheelController.resetSpin) zenWheelController.resetSpin();
         saveState();
         renderAll();
       });
@@ -10366,7 +10363,7 @@
     if (Audio && Audio.onAudioStateChange) {
       Audio.onAudioStateChange(syncAudioUnlockPill);
     }
-    setMobileView('wheel');
+    setMobileView('zen');
     renderAll();
     if (global.addEventListener) {
       var onUnloadFlush = function () { flushSaveState(false); };

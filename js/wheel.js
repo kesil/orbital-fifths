@@ -122,9 +122,8 @@
     var ZEN_DRAG_THRESHOLD = 6;
     var ZEN_HOLD_SPIN_MS = 280;
     var currentBaseRotDeg = 0;
-    var userSpinDeg = 0;
-    var lastZoomToKey = null;
-    var lastKeySig = '';
+    var userSpinLocked = false;
+    var lockedRotDeg = 0;
     var spinSession = null;
     var lastSpinEndTime = 0;
     var spinMoveRaf = null;
@@ -750,6 +749,11 @@
       }
     }
 
+    function getActiveRotDeg() {
+      var raw = (isZen && userSpinLocked) ? lockedRotDeg : currentBaseRotDeg;
+      return Math.abs(raw) < 0.05 ? 0 : Math.round(raw * 100) / 100;
+    }
+
     function startSpinInertia(initialVel) {
       stopSpinInertia();
       var vel = Math.max(-0.85, Math.min(0.85, initialVel));
@@ -757,8 +761,12 @@
       function step(now) {
         var dt = Math.min(48, Math.max(1, now - lastTs));
         lastTs = now;
-        userSpinDeg += vel * dt;
-        applyWheelRotation(currentBaseRotDeg + userSpinDeg);
+        if (!userSpinLocked) {
+          lockedRotDeg = currentBaseRotDeg;
+          userSpinLocked = true;
+        }
+        lockedRotDeg += vel * dt;
+        applyWheelRotation(getActiveRotDeg());
         vel *= Math.pow(0.92, dt / 16.67);
         if (Math.abs(vel) >= 0.015) {
           spinInertiaRaf = global.requestAnimationFrame(step);
@@ -793,14 +801,20 @@
         if (dAng < -180) dAng += 360;
         var now = performance.now();
         var dt = Math.max(1, now - spinSession.lastTime);
-        userSpinDeg += dAng;
+        if (!userSpinLocked && Math.abs(dAng) > 0.05) {
+          lockedRotDeg = currentBaseRotDeg;
+          userSpinLocked = true;
+        }
+        if (userSpinLocked) {
+          lockedRotDeg += dAng;
+        }
         spinSession.velDegPerMs = spinSession.velDegPerMs * 0.45 + (dAng / dt) * 0.55;
         spinSession.lastAngle = curAngle;
         spinSession.lastTime = now;
         if (spinMoveRaf === null) {
           spinMoveRaf = global.requestAnimationFrame(function () {
             spinMoveRaf = null;
-            applyWheelRotation(currentBaseRotDeg + userSpinDeg);
+            applyWheelRotation(getActiveRotDeg());
           });
         }
       };
@@ -824,7 +838,7 @@
         if (spinMoveRaf !== null) {
           global.cancelAnimationFrame(spinMoveRaf);
           spinMoveRaf = null;
-          applyWheelRotation(currentBaseRotDeg + userSpinDeg);
+          applyWheelRotation(getActiveRotDeg());
         }
         if (wasDragging) {
           lastSpinEndTime = performance.now();
@@ -882,20 +896,7 @@
       var extMode = state.extMode || 'triad';
       var zoomToKey = Boolean(state.zoomToKey);
       currentBaseRotDeg = zoomToKey ? -(analysis.kCenter * 30) : 0;
-      var keySig = analysis.tonicPc + '|' + analysis.modeKey;
-      if (isZen) {
-        if (lastZoomToKey !== null && zoomToKey !== lastZoomToKey) {
-          stopSpinInertia();
-          userSpinDeg = 0;
-        } else if (zoomToKey && lastKeySig !== '' && keySig !== lastKeySig) {
-          stopSpinInertia();
-          userSpinDeg = 0;
-        }
-        lastZoomToKey = zoomToKey;
-        lastKeySig = keySig;
-      }
-      var rawRot = currentBaseRotDeg + (isZen ? userSpinDeg : 0);
-      var rotDeg = Math.abs(rawRot) < 0.05 ? 0 : Math.round(rawRot * 100) / 100;
+      var rotDeg = getActiveRotDeg();
 
       var sugSigParts = [];
       for (var sg = 0; sg < Math.min(3, nextSuggestions.length); sg++) {
@@ -1183,11 +1184,15 @@
       update: update,
       resetSpin: function () {
         stopSpinInertia();
-        userSpinDeg = 0;
+        userSpinLocked = false;
+        lockedRotDeg = 0;
         applyWheelRotation(currentBaseRotDeg);
       },
+      isSpinLocked: function () {
+        return Boolean(isZen && userSpinLocked);
+      },
       getRotationDeg: function () {
-        return currentBaseRotDeg + (isZen ? userSpinDeg : 0);
+        return getActiveRotDeg();
       }
     };
   }
