@@ -1056,6 +1056,7 @@
       dom.harmonyVoiceBtn.classList.toggle('is-active', Boolean(state.harmonyVoice));
       dom.harmonyVoiceBtn.setAttribute('aria-pressed', state.harmonyVoice ? 'true' : 'false');
     }
+    syncSectionHarmonyChip();
     if (dom.melodyRecBtn) {
       dom.melodyRecBtn.classList.toggle('is-playing', Boolean(state.melodyRec));
       dom.melodyRecBtn.setAttribute('aria-pressed', state.melodyRec ? 'true' : 'false');
@@ -4870,32 +4871,39 @@
       : ('Built full "' + res.name + '" song across all 6 parts!'));
   }
 
+  function syncSectionHarmonyChip() {
+    if (!dom.sectionHarmonyChip) return;
+    var sec = getActiveSectionData();
+    var secName = state.activeSection || 'Section';
+    var isOn = (Melody && Melody.isSectionHarmonyEnabled)
+      ? Melody.isSectionHarmonyEnabled(sec, state.harmonyVoice)
+      : (sec.harmonyBoost === 'on' || (sec.harmonyBoost !== 'off' && Boolean(state.harmonyVoice)));
+    var boost = (sec && sec.harmonyBoost) || 'auto';
+    dom.sectionHarmonyChip.classList.toggle('is-active', isOn);
+    dom.sectionHarmonyChip.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    dom.sectionHarmonyChip.textContent = secName + ' Harmony: ' + (isOn ? 'ON' : 'OFF');
+    var sourceDesc = boost === 'on'
+      ? 'section override ON (tap to turn OFF for ' + secName + ' only)'
+      : (boost === 'off'
+        ? 'section override OFF (tap to turn ON for ' + secName + ' only)'
+        : (isOn
+          ? 'ON via song default (tap to turn OFF for ' + secName + ' only)'
+          : 'OFF via song default (tap to turn ON for ' + secName + ' only)'));
+    dom.sectionHarmonyChip.title = secName + ' subtle +3rd backing harmony: ' + sourceDesc;
+  }
+
   function buildHarmonyNotesList(melodyNotes, chordObjs, chordBeats, forceEnable) {
     var enabled = typeof forceEnable === 'boolean' ? forceEnable : Boolean(state.harmonyVoice);
     if (!enabled || !melodyNotes || !melodyNotes.length) return [];
-    var stepToSym = [];
-    if (Array.isArray(chordObjs) && chordObjs.length > 0) {
-      for (var ci = 0; ci < chordObjs.length; ci++) {
-        var bCount = Array.isArray(chordBeats) && typeof chordBeats[ci] === 'number' ? chordBeats[ci] : 4;
-        var stCount = Math.max(2, Math.round(bCount * 2));
-        var sym = typeof chordObjs[ci] === 'string'
-          ? chordObjs[ci]
-          : (chordObjs[ci].normalizedSymbol || chordObjs[ci].symbol || '');
-        for (var st = 0; st < stCount; st++) stepToSym.push(sym);
-      }
+    if (Melody && Melody.buildSubtleHarmonyNotes) {
+      return Melody.buildSubtleHarmonyNotes(
+        melodyNotes,
+        chordObjs,
+        chordBeats,
+        { tonicPc: state.tonicPc, modeKey: state.modeKey }
+      );
     }
-    var hKey = (Melody && Melody.resolveHarmonicKey)
-      ? Melody.resolveHarmonicKey(chordObjs, { tonicPc: state.tonicPc, modeKey: state.modeKey })
-      : { tonicPc: state.tonicPc, modeKey: state.modeKey };
-    return melodyNotes.map(function (n) {
-      var cSym = stepToSym[n.step] || '';
-      return {
-        step: n.step,
-        midi: Theory.getDiatonicHarmonyMidi(n.midi, 2, hKey.tonicPc, hKey.modeKey, cSym),
-        len: n.len,
-        vel: n.vel
-      };
-    });
+    return [];
   }
 
   function renderHookDnaBar(chordObjs) {
@@ -5107,6 +5115,7 @@
 
     var octMap = { '-1': 'C3–E4', '0': 'C4–E5', '1': 'C5–E6' };
     dom.octaveReadout.textContent = octMap[String(state.octaveShift)] || 'C4–E5';
+    syncSectionHarmonyChip();
     syncClearButtonStates();
 
     if (collapsed) return;
@@ -5367,9 +5376,9 @@
           });
         }
       }
-      var useH = curPass.sec.harmonyBoost === 'on'
-        ? true
-        : (curPass.sec.harmonyBoost === 'off' ? false : Boolean(state.harmonyVoice));
+      var useH = (Melody && Melody.isSectionHarmonyEnabled)
+        ? Melody.isSectionHarmonyEnabled(curPass.sec, state.harmonyVoice)
+        : (curPass.sec.harmonyBoost === 'on' ? true : (curPass.sec.harmonyBoost === 'off' ? false : Boolean(state.harmonyVoice)));
       if (useH && validNotes.length > 0) {
         var passHarm = buildHarmonyNotesList(validNotes, curPass.parsed, curPass.secBeats, true);
         for (var hn = 0; hn < passHarm.length; hn++) {
@@ -5618,7 +5627,9 @@
       var voicings = computeSectionVoicings(chords).map(function (v) { return v.all; });
       var curNotes = curSec.melodyNotes || [];
       var curBeats = getChordBeatsForSection(curSec);
-      var useHarmony = curSec.harmonyBoost === 'on' ? true : (curSec.harmonyBoost === 'off' ? false : state.harmonyVoice);
+      var useHarmony = (Melody && Melody.isSectionHarmonyEnabled)
+        ? Melody.isSectionHarmonyEnabled(curSec, state.harmonyVoice)
+        : (curSec.harmonyBoost === 'on' ? true : (curSec.harmonyBoost === 'off' ? false : state.harmonyVoice));
       var effGrv = curSec.groove || state.groove;
       var effPat = (curSec.useCustomBeat && curSec.beatPattern)
         ? curSec.beatPattern
@@ -9347,10 +9358,25 @@
     }
     if (dom.harmonyVoiceBtn) {
       dom.harmonyVoiceBtn.addEventListener('click', function () {
+        pushHistory();
         state.harmonyVoice = !state.harmonyVoice;
         saveState();
         syncHeaderControls();
-        showToast(state.harmonyVoice ? '+3rd Vocal Harmony enabled on playback & MIDI/WAV export!' : '+3rd Vocal Harmony turned off');
+        showToast(state.harmonyVoice ? 'Default +3rd backing harmony ON (for Auto sections)' : 'Default +3rd backing harmony OFF');
+      });
+    }
+    if (dom.sectionHarmonyChip) {
+      dom.sectionHarmonyChip.addEventListener('click', function () {
+        pushHistory();
+        var sec = getActiveSectionData();
+        var currentlyOn = (Melody && Melody.isSectionHarmonyEnabled)
+          ? Melody.isSectionHarmonyEnabled(sec, state.harmonyVoice)
+          : (sec.harmonyBoost === 'on' || (sec.harmonyBoost !== 'off' && Boolean(state.harmonyVoice)));
+        sec.harmonyBoost = currentlyOn ? 'off' : 'on';
+        saveState();
+        syncHeaderControls();
+        if (state.activeIntelTab === 'song') renderSongBuilderPanel();
+        showToast(state.activeSection + ' backing harmony ' + (currentlyOn ? 'OFF' : 'ON') + ' (this section only)');
       });
     }
     if (dom.syncopateMelodyBtn) {
@@ -10242,7 +10268,7 @@
       'lyric-section-label', 'rhyme-scheme-badge', 'lyric-bars-select', 'stamp-chords-btn', 'sync-lyrics-to-melody-btn', 'clear-lyrics-btn',
       'lyric-editor', 'syllable-meter-list', 'rhyme-helper-bar',
       'arrangement-chain', 'add-arr-section-select', 'add-arr-btn', 'clear-arr-btn',
-      'melody-toggle-btn', 'melody-body', 'octave-down-btn', 'octave-up-btn',
+      'melody-toggle-btn', 'section-harmony-chip', 'melody-body', 'octave-down-btn', 'octave-up-btn',
       'octave-readout', 'piano-size-btn', 'melody-style-select', 'spark-melody-btn',
       'melody-rec-btn', 'mic-pitch-btn', 'mic-note-readout', 'harmony-voice-btn', 'syncopate-melody-btn', 'echo-motif-btn', 'snap-key-btn',
       'mutate-melody-btn', 'clear-melody-btn', 'hook-dna-bar', 'melody-bar-strip', 'melody-bar-tabs', 'clear-melody-bar-btn', 'melody-roll', 'playable-piano',

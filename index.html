@@ -620,6 +620,7 @@
         <div class="melody-title-wrap">
           <button id="melody-toggle-btn" type="button" class="studio-btn is-sm" aria-expanded="true" aria-controls="melody-body">▾ Melody Studio</button>
           <h2 id="melody-panel-heading" class="melody-heading">Chord-Aware Piano Roll &amp; Topline Synth</h2>
+          <button id="section-harmony-chip" type="button" class="studio-btn is-sm section-harmony-chip" aria-pressed="false" title="Toggle subtle +3rd backing harmony for the active section only">Harmony: OFF</button>
           <div class="melody-legend">
             <span class="legend-item"><span class="legend-swatch" style="background: var(--gold);"></span>Chord Tone</span>
             <span class="legend-item"><span class="legend-swatch" style="background: var(--cyan);"></span>In-Key Scale</span>
@@ -645,7 +646,7 @@
             <button id="melody-rec-btn" type="button" class="studio-btn is-sm" title="Record live or step notes from keyboard or Mic onto the Piano Roll">● Rec</button>
             <button id="mic-pitch-btn" type="button" class="studio-btn is-sm" title="Detect pitch live from microphone (hum/sing into Piano Roll when Rec is ON)">🎤 Mic</button>
             <span id="mic-note-readout" class="mic-note-readout">Mic Off</span>
-            <button id="harmony-voice-btn" type="button" class="studio-btn is-sm" title="Add diatonic 3rd vocal harmony layer during playback &amp; export">+3rd Harmony</button>
+            <button id="harmony-voice-btn" type="button" class="studio-btn is-sm" title="Song-wide default for subtle +3rd backing harmony on held notes (sections on Auto follow this)">+3rd Harmony</button>
             <button id="syncopate-melody-btn" type="button" class="studio-btn is-sm" title="Push on-beat melody notes into modern 8th-note syncopation">Syncopate</button>
             <button id="echo-motif-btn" type="button" class="studio-btn is-sm" title="Copy Bar 1 motif into Bar 3 snapped to Bar 3 harmony (AA'BA)">Echo 1→3</button>
             <button id="snap-key-btn" type="button" class="studio-btn is-sm" title="Snap melody pitches cleanly into the active chord &amp; key">Snap Key</button>

@@ -483,7 +483,9 @@
       }
       barCounter += Math.ceil(layout.totalSixteenthSteps / 16);
 
-      var useHarmony = sec.harmonyBoost === 'on' || (sec.harmonyBoost !== 'off' && Boolean(songState.harmonyVoice));
+      var useHarmony = (NS.Melody && NS.Melody.isSectionHarmonyEnabled)
+        ? NS.Melody.isSectionHarmonyEnabled(sec, songState.harmonyVoice)
+        : (sec.harmonyBoost === 'on' || (sec.harmonyBoost !== 'off' && Boolean(songState.harmonyVoice)));
       if (!songState.muteMelody && sec.melodyNotes && sec.melodyNotes.length > 0) {
         var maxSteps = layout.totalEighthSteps;
         for (var m = 0; m < sec.melodyNotes.length; m++) {
@@ -496,12 +498,24 @@
           var vel = Math.round((nt.vel || 0.8) * 110);
           melodyEvents.push({ tick: nStart, bytes: [0x91, pitch, vel] });
           melodyEvents.push({ tick: nEnd, bytes: [0x81, pitch, 0] });
-          if (useHarmony && Theory.getDiatonicHarmonyMidi) {
-            var mChordIdx = Theory.findChordIndexAtEighth ? Theory.findChordIndexAtEighth(layout, nt.step) : 0;
-            var hPitch = Math.max(0, Math.min(127, Theory.getDiatonicHarmonyMidi(pitch, 2, songState.tonicPc, songState.modeKey, sec.chords[mChordIdx])));
-            var hVel = Math.round(vel * 0.68);
-            harmonyEvents.push({ tick: nStart, bytes: [0x93, hPitch, hVel] });
-            harmonyEvents.push({ tick: nEnd, bytes: [0x83, hPitch, 0] });
+        }
+        if (useHarmony && NS.Melody && NS.Melody.buildSubtleHarmonyNotes) {
+          var midiHarmNotes = NS.Melody.buildSubtleHarmonyNotes(
+            sec.melodyNotes,
+            sec.chords,
+            sec.chordBeats,
+            { tonicPc: songState.tonicPc, modeKey: songState.modeKey },
+            { maxSteps: maxSteps }
+          );
+          for (var hm = 0; hm < midiHarmNotes.length; hm++) {
+            var hnt = midiHarmNotes[hm];
+            var hStart = tickCursor + hnt.step * ticksPerEighth;
+            var hMaxEnd = tickCursor + secTotalTicks - 20;
+            var hEnd = Math.max(hStart + 20, Math.min(hMaxEnd, hStart + Math.max(1, hnt.len || 1) * ticksPerEighth - 20));
+            var hPitch = Math.max(0, Math.min(127, hnt.midi));
+            var hVel = Math.max(18, Math.min(127, Math.round((hnt.vel || 0.28) * 110)));
+            harmonyEvents.push({ tick: hStart, bytes: [0x93, hPitch, hVel] });
+            harmonyEvents.push({ tick: hEnd, bytes: [0x83, hPitch, 0] });
           }
         }
       }
@@ -741,7 +755,9 @@
       }
       barCounterWav += Math.ceil(secLayout.totalSixteenthSteps / 16);
 
-      var useHarmonyWav = sec.harmonyBoost === 'on' || (sec.harmonyBoost !== 'off' && Boolean(songState.harmonyVoice));
+      var useHarmonyWav = (NS.Melody && NS.Melody.isSectionHarmonyEnabled)
+        ? NS.Melody.isSectionHarmonyEnabled(sec, songState.harmonyVoice)
+        : (sec.harmonyBoost === 'on' || (sec.harmonyBoost !== 'off' && Boolean(songState.harmonyVoice)));
       if (!songState.muteMelody && sec.melodyNotes && sec.melodyNotes.length > 0) {
         var maxSteps = secLayout.totalEighthSteps;
         for (var m = 0; m < sec.melodyNotes.length; m++) {
@@ -751,10 +767,20 @@
           var clampedLenW = Math.min(maxSteps - nt.step, Math.max(1, nt.len || 1));
           var nDur = clampedLenW * secPerSixteenth * 2 * 0.92;
           Audio.scheduleMelodyNote(offline, leadDest, nt.midi, nTime, nDur, nt.vel || 0.82, songState.leadTimbre);
-          if (useHarmonyWav && Theory.getDiatonicHarmonyMidi) {
-            var mChordIdx = Theory.findChordIndexAtEighth ? Theory.findChordIndexAtEighth(secLayout, nt.step) : 0;
-            var hMidi = Theory.getDiatonicHarmonyMidi(nt.midi, 2, songState.tonicPc, songState.modeKey, sec.chords[mChordIdx]);
-            Audio.scheduleMelodyNote(offline, leadDest, hMidi, nTime + 0.008, nDur, (nt.vel || 0.82) * 0.54, songState.leadTimbre);
+        }
+        if (useHarmonyWav && NS.Melody && NS.Melody.buildSubtleHarmonyNotes) {
+          var wavHarmNotes = NS.Melody.buildSubtleHarmonyNotes(
+            sec.melodyNotes,
+            sec.chords,
+            sec.chordBeats,
+            { tonicPc: songState.tonicPc, modeKey: songState.modeKey },
+            { maxSteps: maxSteps }
+          );
+          for (var hw = 0; hw < wavHarmNotes.length; hw++) {
+            var hntW = wavHarmNotes[hw];
+            var hTime = timeCursor + hntW.step * secPerSixteenth * 2;
+            var hDur = Math.max(1, hntW.len || 1) * secPerSixteenth * 2 * 0.92;
+            Audio.scheduleMelodyNote(offline, leadDest, hntW.midi, hTime + 0.008, hDur, hntW.vel, 'harmonyBacking');
           }
         }
       }

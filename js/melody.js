@@ -279,6 +279,82 @@
     return sorted;
   }
 
+  function isSectionHarmonyEnabled(sec, globalHarmonyVoice) {
+    if (sec && sec.harmonyBoost === 'on') return true;
+    if (sec && sec.harmonyBoost === 'off') return false;
+    return Boolean(globalHarmonyVoice);
+  }
+
+  // Shared subtle backing harmony rule used by live playback, WAV export, and MIDI export:
+  // - Only harmonizes held notes (quarter-note or longer: len >= 2 on the 8th-note grid), skipping quick 8th passing notes
+  // - Uses the chords' real key (resolveHarmonicKey) rather than a stale UI key
+  // - Guards against held-note semitone rubs and chord-boundary clash overhangs
+  // - Scales velocity to ~35% of the lead note so the backing voice supports rather than competes
+  function buildSubtleHarmonyNotes(melodyNotes, chords, chordBeats, keyInfo, opts) {
+    if (!Array.isArray(melodyNotes) || melodyNotes.length === 0 || !Theory || !Theory.getDiatonicHarmonyMidi) {
+      return [];
+    }
+    var chordObjs = (chords || []).map(function (c) {
+      return typeof c === 'string' ? Theory.parseChord(c) : c;
+    }).filter(Boolean);
+    var hk = resolveHarmonicKey(chordObjs, keyInfo);
+    var scalePcs = Theory.getScalePcs(hk.tonicPc, hk.modeKey);
+    var layout = (Theory.getChordStepLayout && chordObjs.length > 0)
+      ? Theory.getChordStepLayout(chordObjs.length, chordBeats)
+      : null;
+    var maxSteps = (opts && typeof opts.maxSteps === 'number' && opts.maxSteps > 0)
+      ? opts.maxSteps
+      : (layout ? layout.totalEighthSteps : 0);
+
+    var out = [];
+    for (var i = 0; i < melodyNotes.length; i++) {
+      var n = melodyNotes[i];
+      if (!n || typeof n.step !== 'number' || typeof n.midi !== 'number') continue;
+      if (maxSteps > 0 && n.step >= maxSteps) continue;
+      var rawLen = Math.max(1, Math.round(Number(n.len) || 1));
+      var effLen = maxSteps > 0 ? Math.min(rawLen, maxSteps - n.step) : rawLen;
+      if (effLen < 2) continue;
+
+      var slot = chordObjs.length > 0 ? chordSlotAtStep(layout, n.step, chordObjs.length) : null;
+      var ch = slot ? chordObjs[slot.idx % chordObjs.length] : null;
+      var cSym = ch ? (ch.normalizedSymbol || ch.symbol || '') : '';
+      var hMidi = Theory.getDiatonicHarmonyMidi(n.midi, 2, hk.tonicPc, hk.modeKey, cSym);
+
+      if (ch && slot) {
+        var heldInChord = Math.min(effLen, slot.end - n.step);
+        if (isRubAgainstChord(hMidi, ch, hk.modeKey, heldInChord)) {
+          var lowH = Math.max(36, n.midi - 12);
+          var highH = Math.min(96, n.midi + 12);
+          var info = getCandidatePitchesForStep(ch, scalePcs, lowH, highH, hk.tonicPc, hk.modeKey);
+          var safeChord = info.chordMidis.filter(function (m) {
+            return Theory.mod12(m) !== Theory.mod12(n.midi) && Math.abs(m - n.midi) >= 2;
+          });
+          var aboveChord = safeChord.filter(function (m) { return m > n.midi; });
+          if (aboveChord.length > 0) hMidi = pickClosestInPool(aboveChord, hMidi);
+          else if (safeChord.length > 0) hMidi = pickClosestInPool(safeChord, hMidi);
+        }
+        var endStep = n.step + effLen;
+        if (endStep > slot.end) {
+          var nextSlot = chordSlotAtStep(layout, slot.end, chordObjs.length);
+          var nextCh = chordObjs[nextSlot.idx % chordObjs.length];
+          if (isRubAgainstChord(hMidi, nextCh, hk.modeKey, endStep - slot.end)) {
+            effLen = Math.max(1, slot.end - n.step);
+            if (effLen < 2) continue;
+          }
+        }
+      }
+
+      var baseVel = (typeof n.vel === 'number' && Number.isFinite(n.vel)) ? n.vel : 0.82;
+      out.push({
+        step: n.step,
+        midi: Math.max(36, Math.min(96, hMidi)),
+        len: effLen,
+        vel: Math.max(0.10, Math.min(0.42, baseVel * 0.35))
+      });
+    }
+    return out;
+  }
+
   function getCandidatePitchesForStep(chordObj, scalePcs, lowMidi, highMidi, tonicPc, modeKey) {
     var chordPcs = (chordObj && chordObj.chordTonePcs && chordObj.chordTonePcs.length) ? chordObj.chordTonePcs : scalePcs;
     var localScalePcs = buildLocalScalePcs(chordObj, scalePcs, modeKey);
@@ -1571,6 +1647,8 @@
     isSafeTensionForChord: isSafeTensionForChord,
     resolveHarmonicKey: resolveHarmonicKey,
     polishMelodyConsonance: polishMelodyConsonance,
+    isSectionHarmonyEnabled: isSectionHarmonyEnabled,
+    buildSubtleHarmonyNotes: buildSubtleHarmonyNotes,
     normalizeSectionMelody: normalizeSectionMelody,
     remapNotesToChordLayout: remapNotesToChordLayout,
     generateMelody: generateMelody,

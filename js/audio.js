@@ -1659,7 +1659,7 @@
     var nodes = getRoutingNodes(audioCtx, destNode);
     var freq = midiToFreq(midiNote);
     if (!Number.isFinite(freq) || freq <= 0) return;
-    var vel = Math.max(0.1, Math.min(1.0, velocity || 0.8));
+    var vel = Math.max(0.05, Math.min(1.0, velocity || 0.8));
     var timbre = timbreOverride || settings.leadTimbre || 'vocalLead';
     var maxFreqLead = Math.max(4000, (audioCtx.sampleRate || 44100) * 0.44);
 
@@ -1732,6 +1732,35 @@
           }
         }
       }
+    }
+
+    if (timbre === 'harmonyBacking') {
+      // Soft, warm, tucked-back vocal pad voice so +3rd harmony supports the lead without competing
+      var hbLp = audioCtx.createBiquadFilter();
+      hbLp.type = 'lowpass';
+      hbLp.Q.value = 0.7;
+      hbLp.frequency.setValueAtTime(Math.min(maxFreqLead, 1450), startTime);
+      hbLp.frequency.exponentialRampToValueAtTime(Math.min(maxFreqLead, 850), startTime + Math.max(0.12, duration));
+      var hb1 = audioCtx.createOscillator();
+      var hb2 = audioCtx.createOscillator();
+      hb1.type = 'sine';
+      hb1.frequency.setValueAtTime(freq, startTime);
+      hb2.type = 'triangle';
+      hb2.frequency.setValueAtTime(freq, startTime);
+      var hbg1 = audioCtx.createGain(); hbg1.gain.value = 0.72;
+      var hbg2 = audioCtx.createGain(); hbg2.gain.value = 0.22;
+      hb1.connect(hbg1); hbg1.connect(hbLp);
+      hb2.connect(hbg2); hbg2.connect(hbLp);
+      hbLp.connect(vGain);
+
+      vGain.gain.setValueAtTime(0.0001, startTime);
+      vGain.gain.linearRampToValueAtTime(0.22 * vel, startTime + Math.min(0.036, duration * 0.25));
+      vGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.14 * vel), startTime + Math.max(0.06, duration * 0.78));
+      vGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.14);
+      hb1.start(startTime); hb2.start(startTime);
+      hb1.stop(startTime + duration + 0.16); hb2.stop(startTime + duration + 0.16);
+      trackMelStops([hb1, hb2], startTime + duration + 0.18);
+      return;
     }
 
     if (timbre === 'soloViolin') {
@@ -2729,13 +2758,14 @@
           }
         }
 
-        // Optional diatonic 3rd vocal harmony notes
+        // Optional subtle diatonic +3rd backing harmony notes (held notes only, softer tone, ~35% volume)
         if (!isDrumsOnlyPlan && !settings.muteMelody && stepIndex % 2 === 0 && plan.harmonyNotes && plan.harmonyNotes.length > 0) {
           for (var hn = 0; hn < plan.harmonyNotes.length; hn++) {
             var hNote = plan.harmonyNotes[hn];
             if (hNote && hNote.step === melStep) {
               var hDur = (hNote.len || 1) * secPerSixteenth * 2 * 0.92;
-              scheduleMelodyNote(ctx, null, hNote.midi, stepTime + 0.008, hDur, (hNote.vel || 0.8) * 0.56, settings.leadTimbre);
+              var hVel = typeof hNote.vel === 'number' ? hNote.vel : 0.28;
+              scheduleMelodyNote(ctx, null, hNote.midi, stepTime + 0.008, hDur, hVel, 'harmonyBacking');
             }
           }
         }

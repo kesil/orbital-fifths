@@ -3310,12 +3310,12 @@
         minor: { 'Intro': 0, 'Verse': 0, 'Pre-Chorus': 0, 'Chorus': 0, 'Bridge': 1, 'Outro': 0 }
       },
       loops: {
-        'Intro': { groove: 'acoustic', playStyle: 'arpUp', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' },
-        'Verse': { groove: 'acoustic', playStyle: 'strum', bassFeel: 'root', barsRepeat: 2, harmonyBoost: 'off' },
-        'Pre-Chorus': { groove: 'pop', playStyle: 'pulse8', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'off' },
+        'Intro': { groove: 'acoustic', playStyle: 'arpUp', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Verse': { groove: 'acoustic', playStyle: 'strum', bassFeel: 'root', barsRepeat: 2, harmonyBoost: 'auto' },
+        'Pre-Chorus': { groove: 'pop', playStyle: 'pulse8', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'auto' },
         'Chorus': { groove: 'fourFloor', playStyle: 'strum', bassFeel: 'octave', barsRepeat: 2, harmonyBoost: 'on' },
         'Bridge': { groove: 'halfTime', playStyle: 'pad', bassFeel: 'fifth', barsRepeat: 1, harmonyBoost: 'on' },
-        'Outro': { groove: 'acoustic', playStyle: 'arpDown', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' }
+        'Outro': { groove: 'acoustic', playStyle: 'arpDown', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' }
       }
     },
     {
@@ -3330,12 +3330,12 @@
         minor: { 'Intro': 3, 'Verse': 2, 'Pre-Chorus': 1, 'Chorus': 2, 'Bridge': 2, 'Outro': 0 }
       },
       loops: {
-        'Intro': { groove: 'acoustic', playStyle: 'arpUp', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' },
-        'Verse': { groove: 'acoustic', playStyle: 'tresillo', bassFeel: 'fifth', barsRepeat: 2, harmonyBoost: 'off' },
-        'Pre-Chorus': { groove: 'pop', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'off' },
+        'Intro': { groove: 'acoustic', playStyle: 'arpUp', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Verse': { groove: 'acoustic', playStyle: 'tresillo', bassFeel: 'fifth', barsRepeat: 2, harmonyBoost: 'auto' },
+        'Pre-Chorus': { groove: 'pop', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'auto' },
         'Chorus': { groove: 'pop', playStyle: 'strum', bassFeel: 'octave', barsRepeat: 2, harmonyBoost: 'on' },
-        'Bridge': { groove: 'shuffle', playStyle: 'arpDown', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' },
-        'Outro': { groove: 'chordsOnly', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' }
+        'Bridge': { groove: 'shuffle', playStyle: 'arpDown', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Outro': { groove: 'chordsOnly', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' }
       }
     },
     {
@@ -3350,11 +3350,11 @@
         minor: { 'Intro': 1, 'Verse': 1, 'Pre-Chorus': 4, 'Chorus': 1, 'Bridge': 3, 'Outro': 1 }
       },
       loops: {
-        'Intro': { groove: 'fourFloor', playStyle: 'pulse8', bassFeel: 'octave', barsRepeat: 1, harmonyBoost: 'off' },
-        'Verse': { groove: 'pop', playStyle: 'offbeat', bassFeel: 'root', barsRepeat: 2, harmonyBoost: 'off' },
-        'Pre-Chorus': { groove: 'fourFloor', playStyle: 'pulse8', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'off' },
+        'Intro': { groove: 'fourFloor', playStyle: 'pulse8', bassFeel: 'octave', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Verse': { groove: 'pop', playStyle: 'offbeat', bassFeel: 'root', barsRepeat: 2, harmonyBoost: 'auto' },
+        'Pre-Chorus': { groove: 'fourFloor', playStyle: 'pulse8', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'auto' },
         'Chorus': { groove: 'fourFloor', playStyle: 'tresillo', bassFeel: 'octave', barsRepeat: 2, harmonyBoost: 'on' },
-        'Bridge': { groove: 'halfTime', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' },
+        'Bridge': { groove: 'halfTime', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' },
         'Outro': { groove: 'fourFloor', playStyle: 'arpUp', bassFeel: 'octave', barsRepeat: 1, harmonyBoost: 'on' }
       }
     },
@@ -3370,12 +3370,12 @@
         minor: { 'Intro': 0, 'Verse': 4, 'Pre-Chorus': 2, 'Chorus': 4, 'Bridge': 0, 'Outro': 2 }
       },
       loops: {
-        'Intro': { groove: 'boomBap', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' },
-        'Verse': { groove: 'boomBap', playStyle: 'offbeat', bassFeel: 'walking', barsRepeat: 2, harmonyBoost: 'off' },
-        'Pre-Chorus': { groove: 'boomBap', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'off' },
+        'Intro': { groove: 'boomBap', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Verse': { groove: 'boomBap', playStyle: 'offbeat', bassFeel: 'walking', barsRepeat: 2, harmonyBoost: 'auto' },
+        'Pre-Chorus': { groove: 'boomBap', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'auto' },
         'Chorus': { groove: 'halfTime', playStyle: 'strum', bassFeel: 'fifth', barsRepeat: 2, harmonyBoost: 'on' },
         'Bridge': { groove: 'bossa', playStyle: 'arpUp', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'on' },
-        'Outro': { groove: 'boomBap', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' }
+        'Outro': { groove: 'boomBap', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' }
       }
     },
     {
@@ -3390,9 +3390,9 @@
         minor: { 'Intro': 1, 'Verse': 0, 'Pre-Chorus': 0, 'Chorus': 0, 'Bridge': 4, 'Outro': 0 }
       },
       loops: {
-        'Intro': { groove: 'pop', playStyle: 'pulse8', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' },
-        'Verse': { groove: 'pop', playStyle: 'strum', bassFeel: 'root', barsRepeat: 2, harmonyBoost: 'off' },
-        'Pre-Chorus': { groove: 'pop', playStyle: 'pulse8', bassFeel: 'fifth', barsRepeat: 1, harmonyBoost: 'off' },
+        'Intro': { groove: 'pop', playStyle: 'pulse8', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Verse': { groove: 'pop', playStyle: 'strum', bassFeel: 'root', barsRepeat: 2, harmonyBoost: 'auto' },
+        'Pre-Chorus': { groove: 'pop', playStyle: 'pulse8', bassFeel: 'fifth', barsRepeat: 1, harmonyBoost: 'auto' },
         'Chorus': { groove: 'fourFloor', playStyle: 'pulse8', bassFeel: 'octave', barsRepeat: 2, harmonyBoost: 'on' },
         'Bridge': { groove: 'halfTime', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'on' },
         'Outro': { groove: 'pop', playStyle: 'strum', bassFeel: 'octave', barsRepeat: 1, harmonyBoost: 'on' }
@@ -3410,12 +3410,12 @@
         minor: { 'Intro': 2, 'Verse': 3, 'Pre-Chorus': 0, 'Chorus': 2, 'Bridge': 1, 'Outro': 3 }
       },
       loops: {
-        'Intro': { groove: 'shuffle', playStyle: 'arpUp', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'off' },
-        'Verse': { groove: 'shuffle', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 2, harmonyBoost: 'off' },
-        'Pre-Chorus': { groove: 'shuffle', playStyle: 'pulse8', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'off' },
+        'Intro': { groove: 'shuffle', playStyle: 'arpUp', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'auto' },
+        'Verse': { groove: 'shuffle', playStyle: 'strum', bassFeel: 'walking', barsRepeat: 2, harmonyBoost: 'auto' },
+        'Pre-Chorus': { groove: 'shuffle', playStyle: 'pulse8', bassFeel: 'walking', barsRepeat: 1, harmonyBoost: 'auto' },
         'Chorus': { groove: 'shuffle', playStyle: 'strum', bassFeel: 'octave', barsRepeat: 2, harmonyBoost: 'on' },
         'Bridge': { groove: 'halfTime', playStyle: 'pad', bassFeel: 'fifth', barsRepeat: 1, harmonyBoost: 'on' },
-        'Outro': { groove: 'shuffle', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'off' }
+        'Outro': { groove: 'shuffle', playStyle: 'pad', bassFeel: 'root', barsRepeat: 1, harmonyBoost: 'auto' }
       }
     }
   ];
