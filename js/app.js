@@ -798,6 +798,7 @@
     }
     var aff = Theory.getKeyAffectProfile ? Theory.getKeyAffectProfile(state.tonicPc, state.modeKey) : null;
     showToast('Key set to ' + (aff ? (aff.keyLabel + ' — ' + aff.archetype) : (tonicSlot.major + ' (' + tonicSlot.keySig + ')')));
+    if (zenWheelController && zenWheelController.resetSpin) zenWheelController.resetSpin();
     saveState();
     renderAll();
   }
@@ -5872,7 +5873,6 @@
     if (!wedge) return;
     var chordObj = Theory.applyExtension(wedge.rootPc, wedge.baseQuality, state.extMode, analysis);
     if (!chordObj) return;
-    selectedChordObj = chordObj;
     playChordObject(chordObj);
   }
 
@@ -5906,10 +5906,20 @@
         return;
       }
       pushHistory();
+      var prevTonicPc = state.tonicPc;
       curSec.chords.push(chordObj.normalizedSymbol);
       curSec.chordBeats.push(4);
       selectedProgIndex = curSec.chords.length - 1;
-      syncMelodyToSectionHarmony(curSec, state.tonicPc, state.tonicPc);
+      var updatedChords = getActiveChordObjects();
+      if (updatedChords.length > 0 && Theory.detectKeyFromChords) {
+        var detected = Theory.detectKeyFromChords(updatedChords);
+        if (detected) {
+          state.tonicPc = detected.tonicPc;
+          state.modeKey = detected.modeKey;
+          state.autoKey = true;
+        }
+      }
+      syncMelodyToSectionHarmony(curSec, prevTonicPc, state.tonicPc);
       saveState();
       renderAll();
     } else {
@@ -9479,6 +9489,7 @@
           selectedChordObj = tChord;
           playChordObject(tChord);
         }
+        if (zenWheelController && zenWheelController.resetSpin) zenWheelController.resetSpin();
         saveState();
         renderAll();
       });
@@ -9496,6 +9507,7 @@
           selectedChordObj = tChord;
           playChordObject(tChord);
         }
+        if (zenWheelController && zenWheelController.resetSpin) zenWheelController.resetSpin();
         saveState();
         renderAll();
       });

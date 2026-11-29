@@ -119,9 +119,12 @@
     var labelBaseCls = isZen ? 'zen-cof-chord-label' : 'cof-chord-label';
     var bezelBaseCls = isZen ? 'zen-cof-bezel-slot' : 'cof-bezel-slot';
     var lastTouchInfo = { t: 0, x: -999, y: -999 };
+    var ZEN_DRAG_THRESHOLD = 6;
+    var ZEN_HOLD_SPIN_MS = 280;
     var currentBaseRotDeg = 0;
     var userSpinDeg = 0;
-    var lastKeyZoomSig = '';
+    var lastZoomToKey = null;
+    var lastKeySig = '';
     var spinSession = null;
     var lastSpinEndTime = 0;
     var spinMoveRaf = null;
@@ -247,14 +250,14 @@
         var bMouse = null;
         bezelEl.addEventListener('pointerdown', function (ev) {
           if (ev.pointerType !== 'mouse') {
-            bTouch = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+            bTouch = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, downTime: performance.now(), moved: false };
             return;
           }
           if (isSyntheticTouchGhost(ev)) return;
           if (ev.button !== 0) return;
           ev.preventDefault();
           if (isZen) {
-            bMouse = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+            bMouse = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, downTime: performance.now(), moved: false };
             return;
           }
           bezelSlots.forEach(function (bs) {
@@ -264,16 +267,19 @@
           if (onBezelSelect) onBezelSelect(slotIdx);
         });
         bezelEl.addEventListener('pointermove', function (ev) {
-          if (bTouch && ev.pointerType !== 'mouse' && bTouch.pointerId === ev.pointerId && Math.hypot(ev.clientX - bTouch.x, ev.clientY - bTouch.y) > 10) {
+          var bLim = isZen ? ZEN_DRAG_THRESHOLD : 20;
+          if (bTouch && ev.pointerType !== 'mouse' && bTouch.pointerId === ev.pointerId && Math.hypot(ev.clientX - bTouch.x, ev.clientY - bTouch.y) > bLim) {
             bTouch.moved = true;
           }
-          if (bMouse && ev.pointerType === 'mouse' && bMouse.pointerId === ev.pointerId && Math.hypot(ev.clientX - bMouse.x, ev.clientY - bMouse.y) > 10) {
+          if (bMouse && ev.pointerType === 'mouse' && bMouse.pointerId === ev.pointerId && Math.hypot(ev.clientX - bMouse.x, ev.clientY - bMouse.y) > bLim) {
             bMouse.moved = true;
           }
         });
         bezelEl.addEventListener('pointerup', function (ev) {
           if (ev.pointerType !== 'mouse' && bTouch && bTouch.pointerId === ev.pointerId) {
-            var moved = bTouch.moved || isSpinDraggingNow();
+            var bHeld = isZen && (performance.now() - bTouch.downTime) >= ZEN_HOLD_SPIN_MS;
+            var bDist = Math.hypot(ev.clientX - bTouch.x, ev.clientY - bTouch.y);
+            var moved = bTouch.moved || bHeld || (isZen && bDist > ZEN_DRAG_THRESHOLD) || isSpinDraggingNow();
             bTouch = null;
             if (!moved) {
               if (ev.cancelable) ev.preventDefault();
@@ -283,7 +289,8 @@
             return;
           }
           if (isZen && ev.pointerType === 'mouse' && bMouse && bMouse.pointerId === ev.pointerId) {
-            var mMoved = bMouse.moved || isSpinDraggingNow() || Math.hypot(ev.clientX - bMouse.x, ev.clientY - bMouse.y) > 10;
+            var bmHeld = (performance.now() - bMouse.downTime) >= ZEN_HOLD_SPIN_MS;
+            var mMoved = bMouse.moved || bmHeld || isSpinDraggingNow() || Math.hypot(ev.clientX - bMouse.x, ev.clientY - bMouse.y) > ZEN_DRAG_THRESHOLD;
             bMouse = null;
             if (!mMoved) {
               bezelSlots.forEach(function (bs) {
@@ -408,16 +415,18 @@
                 opts.onWedgeTouchPreview(rKey, idx, { event: ev });
                 didPreview = true;
               }
-              // Differentiate tap vs drag vs 520ms long-press per pointerId
-              var state = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false, longPressed: false, previewedAudio: didPreview, timer: null };
-              state.timer = setTimeout(function () {
-                if (!state.moved && !isSpinDraggingNow() && touchState === state) {
-                  state.longPressed = true;
-                  lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
-                  triggerFlash();
-                  onWedgeActivate(rKey, idx, { auditionOnly: true, isLongPress: true, skipAudio: state.previewedAudio, event: ev });
-                }
-              }, 520);
+              // Differentiate tap vs drag vs hold-to-spin (Zen) / 520ms long-press (Studio) per pointerId
+              var state = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, downTime: performance.now(), moved: false, longPressed: false, previewedAudio: didPreview, timer: null };
+              if (!isZen) {
+                state.timer = setTimeout(function () {
+                  if (!state.moved && !isSpinDraggingNow() && touchState === state) {
+                    state.longPressed = true;
+                    lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
+                    triggerFlash();
+                    onWedgeActivate(rKey, idx, { auditionOnly: true, isLongPress: true, skipAudio: state.previewedAudio, event: ev });
+                  }
+                }, 520);
+              }
               touchState = state;
               if (isZen) activePressCancelFns.push(clearLocalPress);
               return;
@@ -432,7 +441,7 @@
             if (ev.button !== 0) return;
             ev.preventDefault();
             if (isZen) {
-              mouseState = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, shiftKey: ev.shiftKey, moved: false };
+              mouseState = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, downTime: performance.now(), shiftKey: ev.shiftKey, moved: false };
               activePressCancelFns.push(clearLocalPress);
               return;
             }
@@ -448,7 +457,7 @@
 
           groupEl.addEventListener('pointermove', function (ev) {
             if (touchState && ev.pointerType !== 'mouse' && touchState.pointerId === ev.pointerId) {
-              if (Math.hypot(ev.clientX - touchState.x, ev.clientY - touchState.y) > (isZen ? 10 : 20)) {
+              if (Math.hypot(ev.clientX - touchState.x, ev.clientY - touchState.y) > (isZen ? ZEN_DRAG_THRESHOLD : 20)) {
                 touchState.moved = true;
                 if (touchState.timer) {
                   clearTimeout(touchState.timer);
@@ -458,7 +467,7 @@
               return;
             }
             if (isZen && mouseState && ev.pointerType === 'mouse' && mouseState.pointerId === ev.pointerId) {
-              if (Math.hypot(ev.clientX - mouseState.x, ev.clientY - mouseState.y) > 10) {
+              if (Math.hypot(ev.clientX - mouseState.x, ev.clientY - mouseState.y) > ZEN_DRAG_THRESHOLD) {
                 mouseState.moved = true;
               }
             }
@@ -478,7 +487,9 @@
                 if (Audio && Audio.ensureContext) Audio.ensureContext();
                 return;
               }
-              if (!st.moved && !isSpinDraggingNow()) {
+              var tHeldToSpin = isZen && (performance.now() - st.downTime) >= ZEN_HOLD_SPIN_MS;
+              var tDist = Math.hypot(ev.clientX - st.x, ev.clientY - st.y);
+              if (!st.moved && !tHeldToSpin && (!isZen || tDist <= ZEN_DRAG_THRESHOLD) && !isSpinDraggingNow()) {
                 if (ev.cancelable) ev.preventDefault();
                 lastTouchInfo = { t: Date.now(), x: ev.clientX, y: ev.clientY };
                 if (!st.previewedAudio) triggerFlash();
@@ -489,7 +500,8 @@
             if (isZen && mouseState && ev.pointerType === 'mouse' && mouseState.pointerId === ev.pointerId) {
               var ms = mouseState;
               mouseState = null;
-              if (!ms.moved && !isSpinDraggingNow() && Math.hypot(ev.clientX - ms.x, ev.clientY - ms.y) <= 10) {
+              var mHeldToSpin = (performance.now() - ms.downTime) >= ZEN_HOLD_SPIN_MS;
+              if (!ms.moved && !mHeldToSpin && !isSpinDraggingNow() && Math.hypot(ev.clientX - ms.x, ev.clientY - ms.y) <= ZEN_DRAG_THRESHOLD) {
                 Object.keys(wedgeRefs).forEach(function (wk) {
                   if (wedgeRefs[wk] && wedgeRefs[wk].group) {
                     wedgeRefs[wk].group.setAttribute('tabindex', wk === (rKey + '-' + idx) ? '0' : '-1');
@@ -762,7 +774,11 @@
         if (!spinSession || ev.pointerId !== spinSession.pointerId) return;
         var moveDist = Math.hypot(ev.clientX - spinSession.startX, ev.clientY - spinSession.startY);
         if (!spinSession.dragging) {
-          if (moveDist <= 10) return;
+          if (moveDist <= ZEN_DRAG_THRESHOLD) return;
+          if (spinSession.holdTimer) {
+            clearTimeout(spinSession.holdTimer);
+            spinSession.holdTimer = null;
+          }
           spinSession.dragging = true;
           svg.classList.add('is-spinning');
           cancelPendingPresses();
@@ -791,6 +807,10 @@
 
       var onSpinEnd = function (ev) {
         if (!spinSession || ev.pointerId !== spinSession.pointerId) return;
+        if (spinSession.holdTimer) {
+          clearTimeout(spinSession.holdTimer);
+          spinSession.holdTimer = null;
+        }
         var wasDragging = spinSession.dragging;
         var vel = spinSession.velDegPerMs;
         var idleMs = performance.now() - spinSession.lastTime;
@@ -826,7 +846,7 @@
         var ctr = getWheelCenterClient();
         var dx0 = ev.clientX - ctr.x;
         var dy0 = ev.clientY - ctr.y;
-        spinSession = {
+        var sess = {
           pointerId: ev.pointerId,
           pointerType: ev.pointerType,
           startX: ev.clientX,
@@ -835,8 +855,18 @@
           lastAngle: Math.atan2(dy0, dx0) * (180 / Math.PI),
           lastTime: performance.now(),
           velDegPerMs: 0,
-          dragging: false
+          dragging: false,
+          holdTimer: null
         };
+        sess.holdTimer = setTimeout(function () {
+          if (spinSession === sess) {
+            sess.holdTimer = null;
+            sess.dragging = true;
+            svg.classList.add('is-spinning');
+            cancelPendingPresses();
+          }
+        }, ZEN_HOLD_SPIN_MS);
+        spinSession = sess;
         global.addEventListener('pointermove', onSpinMove, { passive: false });
         global.addEventListener('pointerup', onSpinEnd);
         global.addEventListener('pointercancel', onSpinEnd);
@@ -852,13 +882,20 @@
       var extMode = state.extMode || 'triad';
       var zoomToKey = Boolean(state.zoomToKey);
       currentBaseRotDeg = zoomToKey ? -(analysis.kCenter * 30) : 0;
-      var keyZoomSig = analysis.tonicPc + '|' + analysis.modeKey + '|' + (zoomToKey ? '1' : '0');
-      if (isZen && keyZoomSig !== lastKeyZoomSig) {
-        stopSpinInertia();
-        userSpinDeg = 0;
-        lastKeyZoomSig = keyZoomSig;
+      var keySig = analysis.tonicPc + '|' + analysis.modeKey;
+      if (isZen) {
+        if (lastZoomToKey !== null && zoomToKey !== lastZoomToKey) {
+          stopSpinInertia();
+          userSpinDeg = 0;
+        } else if (zoomToKey && lastKeySig !== '' && keySig !== lastKeySig) {
+          stopSpinInertia();
+          userSpinDeg = 0;
+        }
+        lastZoomToKey = zoomToKey;
+        lastKeySig = keySig;
       }
-      var rotDeg = currentBaseRotDeg + (isZen ? userSpinDeg : 0);
+      var rawRot = currentBaseRotDeg + (isZen ? userSpinDeg : 0);
+      var rotDeg = Math.abs(rawRot) < 0.05 ? 0 : Math.round(rawRot * 100) / 100;
 
       var sugSigParts = [];
       for (var sg = 0; sg < Math.min(3, nextSuggestions.length); sg++) {
