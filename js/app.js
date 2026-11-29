@@ -13,7 +13,16 @@
 
   var STORAGE_KEY = 'orbital_fifths_studio_v1';
   var PROJECTS_STORAGE_KEY = 'orbital_fifths_saved_projects_v1';
+  var RECENT_SEQS_KEY = 'orbital_fifths_recent_seqs_v1';
   var SECTION_NAMES = ['Intro', 'Verse', 'Pre-Chorus', 'Chorus', 'Bridge', 'Outro'];
+  var ZEN_SEC_SHORT = {
+    Intro: 'Intro',
+    Verse: 'Verse',
+    'Pre-Chorus': 'Pre',
+    Chorus: 'Chorus',
+    Bridge: 'Bridge',
+    Outro: 'Outro'
+  };
 
   var RHYME_PALETTE = [
     { bg: 'rgba(245, 184, 65, 0.2)', fg: '#f5b841' },
@@ -1183,6 +1192,10 @@
       preserveFocusBeforeDisable(dom.undoChordBtn, function () { return dom.quickChordInput || dom.mainWorkbench; });
       dom.undoChordBtn.disabled = (historyStack.length === 0 && !hasChords);
     }
+    if (dom.zenSaveSeqBtn) {
+      preserveFocusBeforeDisable(dom.zenSaveSeqBtn, function () { return dom.zenLoadSeqBtn || dom.zenSparkBtn; });
+      dom.zenSaveSeqBtn.disabled = !hasChords;
+    }
     if (dom.zenUndoBtn) {
       preserveFocusBeforeDisable(dom.zenUndoBtn, function () { return dom.zenSparkBtn || dom.zenPlayBtn; });
       dom.zenUndoBtn.disabled = (historyStack.length === 0);
@@ -1243,8 +1256,9 @@
 
   function clearActiveChords() {
     Audio.stopLoop();
-    pushHistory();
     var sec = getActiveSectionData();
+    archiveSequenceToRecent(sec, state.activeSection);
+    pushHistory();
     sec.chords = [];
     sec.chordBeats = [];
     selectedChordObj = null;
@@ -1259,6 +1273,7 @@
     if (Audio.isPlaying() && (activeLoopSectionName === secName || (!activeLoopSectionName && secName === state.activeSection))) {
       Audio.stopLoop();
     }
+    archiveSequenceToRecent(state.sections && state.sections[secName], secName);
     pushHistory();
     state.sections[secName] = createEmptySectionObj();
     if (secName === state.activeSection) {
@@ -1273,6 +1288,9 @@
   function clearAllSections() {
     Audio.stopLoop();
     stopMicPitchSession();
+    SECTION_NAMES.forEach(function (sn) {
+      archiveSequenceToRecent(state.sections && state.sections[sn], sn);
+    });
     pushHistory();
     state.sections = createEmptySections();
     state.arrangement = ['Verse', 'Pre-Chorus', 'Chorus', 'Verse', 'Chorus', 'Bridge', 'Chorus'];
@@ -1734,6 +1752,14 @@
       var zenAnyPlaying = Audio.isPlaying();
       dom.zenPlayBtn.classList.toggle('is-playing', zenAnyPlaying);
       dom.zenPlayBtn.textContent = zenAnyPlaying ? '■ Stop' : '▶ Loop';
+    }
+    if (dom.zenSectionTabs) {
+      var zTabs = dom.zenSectionTabs.querySelectorAll('.zen-sec-tab');
+      var zLoopPlaying = Audio.isPlaying() && activePlaybackMode === 'loop';
+      for (var zt = 0; zt < zTabs.length; zt++) {
+        var zSec = zTabs[zt].getAttribute('data-zen-sec');
+        zTabs[zt].classList.toggle('is-playing', Boolean(zLoopPlaying && activeLoopSectionName === zSec));
+      }
     }
   }
 
@@ -4836,6 +4862,7 @@
         return;
       }
       if (genSec.preserved) return;
+      archiveSequenceToRecent(curSec, secName);
 
       curSec.chords = genSec.chords.slice();
       curSec.chordBeats = genSec.chordBeats.slice();
@@ -6257,6 +6284,425 @@
     }
   }
 
+  function loadRecentSequences() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(RECENT_SEQS_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function (it) {
+        return it && Array.isArray(it.chords) && it.chords.length > 0;
+      }).slice(0, 24);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveRecentSequences(list) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(RECENT_SEQS_KEY, JSON.stringify((list || []).slice(0, 24)));
+      }
+    } catch (e) {}
+  }
+
+  function cloneMelodyNotesList(notes) {
+    if (!Array.isArray(notes)) return [];
+    return notes.filter(Boolean).map(function (n) {
+      return {
+        step: Number(n.step) || 0,
+        midi: Number(n.midi) || 60,
+        len: Math.max(1, Number(n.len) || 1),
+        vel: typeof n.vel === 'number' ? n.vel : 0.85
+      };
+    });
+  }
+
+  function updateZenSavedCount() {
+    var savedList = (Cloud && Cloud.getVault) ? (Cloud.getVault().progressions || []) : [];
+    var recentList = loadRecentSequences();
+    var total = savedList.length + recentList.length;
+    if (dom.zenSavedCount) {
+      dom.zenSavedCount.textContent = String(total);
+    }
+    if (dom.zenLoadSeqBtn) {
+      dom.zenLoadSeqBtn.setAttribute('aria-label', 'Load saved or old chord sequences (' + total + ' available)');
+    }
+  }
+
+  function archiveSequenceToRecent(sec, secNameOverride) {
+    if (!sec || !Array.isArray(sec.chords) || sec.chords.length < 2) return null;
+    var chordObjs = sec.chords.map(function (sym) { return Theory.parseChord(sym); }).filter(Boolean);
+    if (chordObjs.length < 2) return null;
+
+    var det = Theory.detectKeyFromChords ? Theory.detectKeyFromChords(chordObjs) : null;
+    var tonicPc = det ? det.tonicPc : state.tonicPc;
+    var modeKey = det ? det.modeKey : state.modeKey;
+    var preferFlats = Theory.shouldPreferFlats(tonicPc, modeKey);
+    var modeName = (Theory.MODES[modeKey] && Theory.MODES[modeKey].shortName) || 'Major';
+    var keyLabel = Theory.getNoteName(tonicPc, preferFlats) + ' ' + modeName;
+    var romans = chordObjs.map(function (c) {
+      return Theory.getRomanForChord(c.rootPc, c.baseQuality, tonicPc, modeKey);
+    });
+    var chordsCopy = chordObjs.map(function (c) { return c.normalizedSymbol; });
+    var beatsCopy = (Array.isArray(sec.chordBeats) && sec.chordBeats.length === chordsCopy.length)
+      ? sec.chordBeats.slice()
+      : chordsCopy.map(function () { return 4; });
+    var secName = secNameOverride || state.activeSection || 'Verse';
+    var sig = chordsCopy.join('|');
+
+    var entry = {
+      id: 'rec_' + Date.now() + '_' + Math.random().toString(16).slice(2, 6),
+      sectionName: secName,
+      title: secName + ' (' + chordObjs.map(function (c) { return c.symbol; }).join(' – ') + ')',
+      chords: chordsCopy,
+      chordBeats: beatsCopy,
+      melodyNotes: cloneMelodyNotesList(sec.melodyNotes),
+      roman: romans.join(' '),
+      tonicPc: tonicPc,
+      modeKey: modeKey,
+      keyLabel: keyLabel,
+      bpm: state.bpm || 100,
+      savedAt: Date.now()
+    };
+
+    var list = loadRecentSequences().filter(function (it) {
+      return (it.chords || []).join('|') !== sig;
+    });
+    list.unshift(entry);
+    saveRecentSequences(list);
+    updateZenSavedCount();
+    return entry;
+  }
+
+  function loadSequenceIntoActiveSection(seqItem, transposeToCurrentKey) {
+    if (!seqItem || !Array.isArray(seqItem.chords) || seqItem.chords.length === 0) return;
+    if (Audio && Audio.ensureContext) Audio.ensureContext();
+    var curSec = getActiveSectionData();
+    var targetSig = seqItem.chords.join('|');
+    if (curSec.chords && curSec.chords.length >= 2 && curSec.chords.join('|') !== targetSig) {
+      archiveSequenceToRecent(curSec, state.activeSection);
+    }
+
+    pushHistory();
+    var prevTonicPc = state.tonicPc;
+    var sec = getActiveSectionData();
+    var loadedChords = [];
+
+    if (transposeToCurrentKey) {
+      var realized = seqItem.roman
+        ? Theory.parseProgressionInput(seqItem.roman, state.tonicPc, state.modeKey)
+        : [];
+      if (realized && realized.length > 0) {
+        loadedChords = realized;
+      } else if (typeof seqItem.tonicPc === 'number' && Theory.transposeChord) {
+        var semitones = Theory.mod12(state.tonicPc - seqItem.tonicPc);
+        var prefF = Theory.shouldPreferFlats(state.tonicPc, state.modeKey);
+        loadedChords = seqItem.chords.map(function (sym) {
+          var tr = Theory.transposeChord(sym, semitones, prefF);
+          return tr ? tr.normalizedSymbol : sym;
+        });
+      } else {
+        loadedChords = seqItem.chords.slice();
+      }
+      sec.chords = loadedChords;
+      sec.chordBeats = (Array.isArray(seqItem.chordBeats) && seqItem.chordBeats.length === sec.chords.length)
+        ? seqItem.chordBeats.slice()
+        : sec.chords.map(function () { return 4; });
+      if (Array.isArray(seqItem.melodyNotes) && seqItem.melodyNotes.length > 0) {
+        sec.melodyNotes = cloneMelodyNotesList(seqItem.melodyNotes);
+        sec.melodyGrid = 8;
+        syncMelodyToSectionHarmony(sec, typeof seqItem.tonicPc === 'number' ? seqItem.tonicPc : state.tonicPc, state.tonicPc);
+      } else {
+        syncMelodyToSectionHarmony(sec, state.tonicPc, state.tonicPc);
+      }
+    } else {
+      sec.chords = seqItem.chords.slice();
+      sec.chordBeats = (Array.isArray(seqItem.chordBeats) && seqItem.chordBeats.length === sec.chords.length)
+        ? seqItem.chordBeats.slice()
+        : sec.chords.map(function () { return 4; });
+      var parsedLoaded = sec.chords.map(function (sym) { return Theory.parseChord(sym); }).filter(Boolean);
+      if (typeof seqItem.tonicPc === 'number' && seqItem.modeKey) {
+        state.tonicPc = seqItem.tonicPc;
+        state.modeKey = seqItem.modeKey;
+      } else if (parsedLoaded.length > 0 && Theory.detectKeyFromChords) {
+        var detLoaded = Theory.detectKeyFromChords(parsedLoaded);
+        if (detLoaded) {
+          state.tonicPc = detLoaded.tonicPc;
+          state.modeKey = detLoaded.modeKey;
+        }
+      }
+      if (Array.isArray(seqItem.melodyNotes) && seqItem.melodyNotes.length > 0) {
+        sec.melodyNotes = cloneMelodyNotesList(seqItem.melodyNotes);
+        sec.melodyGrid = 8;
+      } else {
+        syncMelodyToSectionHarmony(sec, prevTonicPc, state.tonicPc);
+      }
+    }
+
+    selectedProgIndex = sec.chords.length > 0 ? 0 : -1;
+    selectedChordObj = sec.chords.length > 0 ? Theory.parseChord(sec.chords[0]) : null;
+    if (Audio.isPlaying() && activePlaybackMode === 'loop' && sec.chords.length > 0) {
+      activeLoopSectionName = state.activeSection;
+      playingChordIdx = 0;
+    } else if (selectedChordObj) {
+      playChordObject(selectedChordObj);
+    }
+
+    if (dom.zenSeqDialog && dom.zenSeqDialog.open) {
+      closeDialogEl(dom.zenSeqDialog);
+    }
+    saveState();
+    renderAll();
+    var pFlats = Theory.shouldPreferFlats(state.tonicPc, state.modeKey);
+    var mLbl = (Theory.MODES[state.modeKey] && Theory.MODES[state.modeKey].shortName) || 'Major';
+    var curKeyStr = Theory.getNoteName(state.tonicPc, pFlats) + ' ' + mLbl;
+    showToast('Loaded into ' + state.activeSection + (transposeToCurrentKey ? (' (' + curKeyStr + ')') : '') + ': ' + sec.chords.join(' → '));
+  }
+
+  function switchZenSection(targetSecName, opts) {
+    opts = opts || {};
+    if (SECTION_NAMES.indexOf(targetSecName) === -1) return;
+    var prevSecName = state.activeSection;
+    var prevSec = getActiveSectionData();
+    if (targetSecName === prevSecName) {
+      if (Audio.isPlaying() && activePlaybackMode === 'loop' && prevSec.chords && prevSec.chords.length > 0 && activeLoopSectionName !== targetSecName) {
+        activeLoopSectionName = targetSecName;
+        playingChordIdx = 0;
+        saveState();
+        renderAll();
+      }
+      return;
+    }
+
+    archiveSequenceToRecent(prevSec, prevSecName);
+    state.activeSection = targetSecName;
+    var nextSec = getActiveSectionData();
+    ensureSectionBeats(nextSec);
+    var nextChordObjs = getActiveChordObjects();
+    selectedProgIndex = nextChordObjs.length > 0 ? 0 : -1;
+    selectedChordObj = nextChordObjs[0] || null;
+
+    if (nextChordObjs.length > 0 && Theory.detectKeyFromChords) {
+      var detNext = Theory.detectKeyFromChords(nextChordObjs);
+      if (detNext) {
+        state.tonicPc = detNext.tonicPc;
+        state.modeKey = detNext.modeKey;
+      }
+    }
+
+    if (Audio.isPlaying() && activePlaybackMode === 'loop' && nextChordObjs.length > 0) {
+      activeLoopSectionName = targetSecName;
+      playingChordIdx = 0;
+    }
+
+    saveState();
+    renderAll();
+
+    if (opts.focusActiveTab && dom.zenSectionTabs) {
+      var activeBtn = dom.zenSectionTabs.querySelector('.zen-sec-tab.is-active');
+      if (activeBtn && activeBtn.focus) activeBtn.focus({ preventScroll: true });
+    }
+  }
+
+  function renderZenSectionTabs() {
+    if (!dom.zenSectionTabs) return;
+    var hadFocus = dom.zenSectionTabs.contains(document.activeElement);
+    dom.zenSectionTabs.innerHTML = '';
+    var zLoopPlaying = Audio.isPlaying() && activePlaybackMode === 'loop';
+
+    for (var i = 0; i < SECTION_NAMES.length; i++) {
+      (function (secName, idx) {
+        var sec = (state.sections && state.sections[secName]) || { chords: [] };
+        var count = Array.isArray(sec.chords) ? sec.chords.length : 0;
+        var isAct = state.activeSection === secName;
+        var isPlay = Boolean(zLoopPlaying && activeLoopSectionName === secName);
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'zen-sec-tab' +
+          (isAct ? ' is-active' : '') +
+          (count > 0 ? ' has-chords' : '') +
+          (isPlay ? ' is-playing' : '');
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('data-zen-sec', secName);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        btn.setAttribute('aria-controls', 'zen-prog-strip');
+        btn.setAttribute('aria-label', secName + ' (' + count + (count === 1 ? ' chord)' : ' chords)') + (isPlay ? ', currently looping' : ''));
+        btn.title = secName + (count > 0 ? (' — ' + sec.chords.join(' – ')) : ' (empty)');
+        btn.tabIndex = isAct ? 0 : -1;
+        btn.textContent = ZEN_SEC_SHORT[secName] || secName;
+
+        btn.addEventListener('click', function () {
+          switchZenSection(secName);
+        });
+        btn.addEventListener('keydown', function (ev) {
+          var nextIdx = -1;
+          if (ev.key === 'ArrowRight') nextIdx = (idx + 1) % SECTION_NAMES.length;
+          else if (ev.key === 'ArrowLeft') nextIdx = (idx - 1 + SECTION_NAMES.length) % SECTION_NAMES.length;
+          else if (ev.key === 'Home') nextIdx = 0;
+          else if (ev.key === 'End') nextIdx = SECTION_NAMES.length - 1;
+          if (nextIdx !== -1) {
+            ev.preventDefault();
+            switchZenSection(SECTION_NAMES[nextIdx], { focusActiveTab: true });
+          }
+        });
+
+        dom.zenSectionTabs.appendChild(btn);
+      })(SECTION_NAMES[i], i);
+    }
+
+    if (hadFocus) {
+      var curAct = dom.zenSectionTabs.querySelector('.zen-sec-tab.is-active');
+      if (curAct && curAct.focus) curAct.focus({ preventScroll: true });
+    }
+  }
+
+  function renderZenSeqDialog() {
+    if (!dom.zenSeqDialog) return;
+    if (dom.zenSeqTargetLabel) {
+      dom.zenSeqTargetLabel.textContent = state.activeSection;
+    }
+    var curSec = getActiveSectionData();
+    if (dom.zenSeqSaveNowBtn) {
+      dom.zenSeqSaveNowBtn.disabled = !(curSec && curSec.chords && curSec.chords.length > 0);
+    }
+
+    function buildSeqCard(item, isSaved) {
+      var row = document.createElement('div');
+      row.className = 'project-card';
+
+      var info = document.createElement('div');
+      var title = document.createElement('div');
+      title.className = 'capo-label';
+      title.textContent = (item.chords || []).join(' → ');
+
+      var meta = document.createElement('div');
+      meta.className = 'capo-chords';
+      var parts = [];
+      if (item.sectionName) parts.push(item.sectionName);
+      if (item.keyLabel) parts.push(item.keyLabel);
+      if (item.roman) parts.push(item.roman);
+      if (item.melodyNotes && item.melodyNotes.length > 0) parts.push('♪ ' + item.melodyNotes.length);
+      if (item.bpm) parts.push(item.bpm + ' BPM');
+      meta.textContent = parts.join(' • ');
+
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      var btns = document.createElement('div');
+      btns.style.display = 'inline-flex';
+      btns.style.gap = '6px';
+      btns.style.flexWrap = 'wrap';
+      btns.style.flexShrink = '0';
+
+      var loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'studio-btn is-sm is-primary';
+      loadBtn.textContent = 'Load';
+      loadBtn.title = 'Load chords in original key into ' + state.activeSection;
+      loadBtn.addEventListener('click', function () {
+        loadSequenceIntoActiveSection(item, false);
+      });
+
+      var inKeyBtn = document.createElement('button');
+      inKeyBtn.type = 'button';
+      inKeyBtn.className = 'studio-btn is-sm';
+      inKeyBtn.textContent = 'In Key';
+      inKeyBtn.title = 'Transpose and load into current key';
+      inKeyBtn.addEventListener('click', function () {
+        loadSequenceIntoActiveSection(item, true);
+      });
+
+      btns.appendChild(loadBtn);
+      btns.appendChild(inKeyBtn);
+
+      if (isSaved) {
+        var delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'studio-btn is-sm is-danger';
+        delBtn.textContent = '✕';
+        delBtn.setAttribute('aria-label', 'Delete saved sequence ' + (item.chords || []).join(' '));
+        delBtn.addEventListener('click', function () {
+          if (Cloud && Cloud.deleteItem) Cloud.deleteItem('progression', item.id);
+          renderVaultModal();
+          updateCloudStatusBadge();
+          updateZenSavedCount();
+          renderZenSeqDialog();
+          showToast('Deleted saved sequence.');
+        });
+        btns.appendChild(delBtn);
+      } else {
+        var promoteBtn = document.createElement('button');
+        promoteBtn.type = 'button';
+        promoteBtn.className = 'studio-btn is-sm';
+        promoteBtn.textContent = '★';
+        promoteBtn.title = 'Save permanently to Saved Sequences';
+        promoteBtn.setAttribute('aria-label', 'Save sequence ' + (item.chords || []).join(' ') + ' permanently');
+        promoteBtn.addEventListener('click', function () {
+          if (!Cloud || !Cloud.saveProgression) return;
+          Cloud.saveProgression({
+            title: item.title || ((item.sectionName || 'Zen') + ' Combo (' + (item.chords || []).join(' – ') + ')'),
+            sectionName: item.sectionName || state.activeSection,
+            chords: (item.chords || []).slice(),
+            chordBeats: Array.isArray(item.chordBeats) ? item.chordBeats.slice() : (item.chords || []).map(function () { return 4; }),
+            melodyNotes: cloneMelodyNotesList(item.melodyNotes),
+            roman: item.roman || '',
+            tonicPc: typeof item.tonicPc === 'number' ? item.tonicPc : state.tonicPc,
+            modeKey: item.modeKey || state.modeKey,
+            keyLabel: item.keyLabel || 'C Major',
+            bpm: item.bpm || state.bpm || 100
+          });
+          renderVaultModal();
+          updateCloudStatusBadge();
+          updateZenSavedCount();
+          renderZenSeqDialog();
+          showToast('Saved "' + (item.chords || []).join(' → ') + '" to Saved Sequences!');
+        });
+        btns.appendChild(promoteBtn);
+      }
+
+      row.appendChild(info);
+      row.appendChild(btns);
+      return row;
+    }
+
+    if (dom.zenSeqSavedList) {
+      dom.zenSeqSavedList.innerHTML = '';
+      var savedProgs = (Cloud && Cloud.getVault) ? (Cloud.getVault().progressions || []) : [];
+      if (savedProgs.length === 0) {
+        var sEmpty = document.createElement('div');
+        sEmpty.className = 'song-insight';
+        sEmpty.textContent = 'No saved sequences yet. Tap ★ in Zen Mode to bookmark a chord sequence permanently.';
+        dom.zenSeqSavedList.appendChild(sEmpty);
+      } else {
+        for (var sIdx = 0; sIdx < savedProgs.length; sIdx++) {
+          dom.zenSeqSavedList.appendChild(buildSeqCard(savedProgs[sIdx], true));
+        }
+      }
+    }
+
+    if (dom.zenSeqRecentList) {
+      dom.zenSeqRecentList.innerHTML = '';
+      var recentList = loadRecentSequences();
+      if (recentList.length === 0) {
+        var rEmpty = document.createElement('div');
+        rEmpty.className = 'song-insight';
+        rEmpty.textContent = 'Sequences you build (2+ chords) are archived here automatically when you switch sections, spark, or clear.';
+        dom.zenSeqRecentList.appendChild(rEmpty);
+      } else {
+        for (var rIdx = 0; rIdx < recentList.length; rIdx++) {
+          dom.zenSeqRecentList.appendChild(buildSeqCard(recentList[rIdx], false));
+        }
+      }
+    }
+  }
+
+  function openZenSeqDialog() {
+    renderZenSeqDialog();
+    openDialogEl(dom.zenSeqDialog);
+  }
+
   function renderZenStage(preMatchRes, preSmartNext, preChordObjs, preAnalysis) {
     if (!dom.zenStage) return;
     var chordObjs = preChordObjs || getActiveChordObjects();
@@ -6271,9 +6717,13 @@
     if (dom.zenBpmBtn) {
       dom.zenBpmBtn.textContent = (state.bpm || 100) + ' BPM';
     }
+    renderZenSectionTabs();
     if (dom.zenSectionBtn) {
-      dom.zenSectionBtn.textContent = state.activeSection;
+      dom.zenSectionBtn.textContent = '»';
+      dom.zenSectionBtn.setAttribute('aria-label', 'Cycle to next song section (currently ' + state.activeSection + ')');
+      dom.zenSectionBtn.title = 'Next section (' + state.activeSection + ')';
     }
+    updateZenSavedCount();
 
     if (dom.zenPadModeBtn) {
       var isBuild = state.buildMode !== 'audition';
@@ -6372,8 +6822,9 @@
 
   function sparkZenIdea() {
     if (Audio && Audio.ensureContext) Audio.ensureContext();
-    pushHistory();
     var sec = getActiveSectionData();
+    archiveSequenceToRecent(sec, state.activeSection);
+    pushHistory();
     var analysis = Theory.analyzeWheelForKey(state.tonicPc, state.modeKey);
     var isMinorFlavor = state.modeKey === 'minor' || state.modeKey === 'dorian' || state.modeKey === 'phrygian';
     var pool = isMinorFlavor
@@ -6984,8 +7435,10 @@
     if (!Cloud) return;
     var resP = Cloud.saveProgression({
       title: state.activeSection + ' Combo (' + chordObjs.map(function (c) { return c.symbol; }).join(' – ') + ')',
+      sectionName: state.activeSection,
       chords: sec.chords.slice(),
       chordBeats: getChordBeatsForSection(sec),
+      melodyNotes: cloneMelodyNotesList(sec.melodyNotes),
       roman: romans.join(' '),
       tonicPc: state.tonicPc,
       modeKey: state.modeKey,
@@ -6994,10 +7447,14 @@
     });
     renderVaultModal();
     updateCloudStatusBadge();
+    updateZenSavedCount();
+    if (dom.zenSeqDialog && dom.zenSeqDialog.open) renderZenSeqDialog();
     showToast('Saved progression "' + sec.chords.join(' → ') + '" to Vault!');
     return resP.then(function () {
       renderVaultModal();
       updateCloudStatusBadge();
+      updateZenSavedCount();
+      if (dom.zenSeqDialog && dom.zenSeqDialog.open) renderZenSeqDialog();
     });
   }
 
@@ -7185,6 +7642,8 @@
               Cloud.deleteItem('progression', pItem.id);
               renderVaultModal();
               updateCloudStatusBadge();
+              updateZenSavedCount();
+              if (dom.zenSeqDialog && dom.zenSeqDialog.open) renderZenSeqDialog();
             });
 
             pBtns.appendChild(curKeyBtn);
@@ -9517,10 +9976,31 @@
     if (dom.zenSectionBtn) {
       dom.zenSectionBtn.addEventListener('click', function () {
         var idx = SECTION_NAMES.indexOf(state.activeSection);
-        state.activeSection = SECTION_NAMES[(idx + 1) % SECTION_NAMES.length];
-        selectedProgIndex = 0;
-        saveState();
-        renderAll();
+        switchZenSection(SECTION_NAMES[(idx + 1) % SECTION_NAMES.length]);
+      });
+    }
+    if (dom.zenSaveSeqBtn) {
+      dom.zenSaveSeqBtn.addEventListener('click', function () {
+        handleSaveProgression();
+      });
+    }
+    if (dom.zenLoadSeqBtn) {
+      dom.zenLoadSeqBtn.addEventListener('click', openZenSeqDialog);
+    }
+    if (dom.zenSeqSaveNowBtn) {
+      dom.zenSeqSaveNowBtn.addEventListener('click', function () {
+        handleSaveProgression();
+      });
+    }
+    if (dom.closeZenSeqBtn) {
+      dom.closeZenSeqBtn.addEventListener('click', function () {
+        closeDialogEl(dom.zenSeqDialog);
+      });
+    }
+    if (dom.zenSeqOpenVaultBtn) {
+      dom.zenSeqOpenVaultBtn.addEventListener('click', function () {
+        closeDialogEl(dom.zenSeqDialog);
+        openProjectsModal('songs');
       });
     }
     if (dom.zenUndoBtn) {
@@ -9531,8 +10011,9 @@
         if (Audio.isPlaying() && (!activeLoopSectionName || activeLoopSectionName === state.activeSection)) {
           Audio.stopLoop();
         }
-        pushHistory();
         var curSec = getActiveSectionData();
+        archiveSequenceToRecent(curSec, state.activeSection);
+        pushHistory();
         curSec.chords = [];
         curSec.chordBeats = [];
         curSec.melodyNotes = [];
@@ -10134,7 +10615,8 @@
     // Backdrop click-to-close on all studio modals (using bounding rect so inner padding never false-closes)
     [
       dom.recipesDialog, dom.projectsDialog, dom.exportHubDialog, dom.aiCowriteDialog,
-      dom.modulateDialog, dom.copySectionDialog, dom.guideDialog, dom.leadSheetDialog, dom.tempoDialog
+      dom.modulateDialog, dom.copySectionDialog, dom.guideDialog, dom.leadSheetDialog, dom.tempoDialog,
+      dom.zenSeqDialog
     ].forEach(function (dlg) {
       if (!dlg) return;
       dlg.addEventListener('click', function (ev) {
@@ -10284,7 +10766,10 @@
       'mobile-bottom-nav', 'mob-nav-wheel', 'mob-nav-songs', 'mob-songs-count', 'mob-nav-zen',
       'mob-play-btn', 'mob-nav-melody', 'mob-nav-tools', 'mob-nav-vault',
       'zen-stage', 'zen-key-select', 'zen-mode-select', 'zen-bpm-down-btn', 'zen-bpm-btn', 'zen-bpm-up-btn', 'zen-exit-btn',
-      'zen-section-btn', 'zen-prog-strip', 'zen-undo-btn', 'zen-clear-btn',
+      'zen-section-tabs', 'zen-section-btn', 'zen-save-seq-btn', 'zen-load-seq-btn', 'zen-saved-count',
+      'zen-prog-strip', 'zen-undo-btn', 'zen-clear-btn',
+      'zen-seq-dialog', 'zen-seq-save-now-btn', 'close-zen-seq-btn', 'zen-seq-target-label',
+      'zen-seq-saved-list', 'zen-seq-recent-list', 'zen-seq-open-vault-btn',
       'zen-wheel-stage', 'zen-wheel-container', 'zen-zoom-btn', 'zen-pad-mode-btn', 'zen-7ths-btn', 'zen-groove-btn', 'zen-sound-btn',
       'zen-melody-bar', 'zen-play-btn', 'zen-spark-btn', 'zen-melody-spark-btn', 'zen-melody-rec-btn', 'zen-melody-clear-btn', 'zen-melody-steps',
       'zen-keyboard-box', 'zen-oct-down-btn', 'zen-oct-label', 'zen-oct-up-btn', 'zen-piano',
@@ -10374,7 +10859,9 @@
     if (Cloud && Cloud.initCloud) {
       Cloud.initCloud(function (st, counts) {
         updateCloudStatusBadge(st, counts);
+        updateZenSavedCount();
         if (dom.projectsDialog && dom.projectsDialog.open) renderVaultModal();
+        if (dom.zenSeqDialog && dom.zenSeqDialog.open) renderZenSeqDialog();
       });
       if (priorLocalBackup && Cloud.saveSong) {
         Cloud.saveSong(priorLocalBackup, (priorLocalBackup.title || 'Previous Sketch') + ' (Auto-Backup)');

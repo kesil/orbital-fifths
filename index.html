@@ -693,13 +693,22 @@
         <button id="zen-exit-btn" type="button" class="zen-exit-btn" aria-label="Exit Zen mode to full studio" title="Return to full studio (Esc)">✕</button>
       </div>
 
-      <!-- Row 2: Section Cycler + Active Chord Loop Pills + Undo / Clear -->
-      <div class="zen-prog-row">
-        <button id="zen-section-btn" type="button" class="zen-sec-pill" aria-label="Cycle song section">Verse</button>
-        <div id="zen-prog-strip" class="zen-prog-strip" role="group" aria-label="Active chord loop"></div>
-        <div class="zen-hist-btns">
-          <button id="zen-undo-btn" type="button" class="zen-icon-btn" aria-label="Undo last change" title="Undo">↶</button>
-          <button id="zen-clear-btn" type="button" class="zen-icon-btn is-danger" aria-label="Clear section chords and melody" title="Clear chords &amp; melody">✕</button>
+      <!-- Row 2: Rapid Section Tabs + Active Chord Loop Pills + Save / Load / Undo / Clear -->
+      <div class="zen-prog-stack">
+        <div class="zen-sec-tabs-row">
+          <div id="zen-section-tabs" class="zen-section-tabs" role="tablist" aria-label="Switch between song section chord sequences"></div>
+          <button id="zen-section-btn" type="button" class="zen-sec-next-btn" aria-label="Cycle to next song section" title="Next section">»</button>
+        </div>
+        <div class="zen-prog-row">
+          <div class="zen-seq-bank-btns">
+            <button id="zen-save-seq-btn" type="button" class="zen-icon-btn is-save" aria-label="Save current chord sequence" title="Save sequence to bank">★</button>
+            <button id="zen-load-seq-btn" type="button" class="zen-bank-btn" aria-label="Load saved or old chord sequences" title="Load saved &amp; recent sequences">📂<span id="zen-saved-count" class="zen-saved-count">0</span></button>
+          </div>
+          <div id="zen-prog-strip" class="zen-prog-strip" role="group" aria-label="Active chord loop"></div>
+          <div class="zen-hist-btns">
+            <button id="zen-undo-btn" type="button" class="zen-icon-btn" aria-label="Undo last change" title="Undo">↶</button>
+            <button id="zen-clear-btn" type="button" class="zen-icon-btn is-danger" aria-label="Clear section chords and melody" title="Clear chords &amp; melody">✕</button>
+          </div>
         </div>
       </div>
 
@@ -787,6 +796,27 @@
 
   <!-- Chord Spice / Reharmonize Popover -->
   <div id="reharm-popover" class="reharm-popover" role="dialog" aria-modal="true" aria-label="Chord Spice and Reharmonization"></div>
+
+  <!-- Zen Saved & Recent Chord Sequences Modal -->
+  <dialog id="zen-seq-dialog" class="studio-dialog" aria-labelledby="zen-seq-dialog-title">
+    <div class="voicing-box-title" style="margin-bottom: 8px;">
+      <h2 id="zen-seq-dialog-title" class="dialog-title">Chord Sequences Bank</h2>
+      <div style="display:inline-flex; gap:6px; align-items:center;">
+        <button id="zen-seq-save-now-btn" type="button" class="studio-btn is-sm is-primary">★ Save Current</button>
+        <button id="close-zen-seq-btn" type="button" class="studio-btn is-sm is-ghost">Close</button>
+      </div>
+    </div>
+    <p class="song-meta-text" style="margin: 0 0 10px 0;">Load any saved or previously built chord sequence straight into the active section (<strong id="zen-seq-target-label">Verse</strong>).</p>
+    <div class="zen-seq-dialog-scroll">
+      <div class="zen-seq-group-hdr">★ Saved Sequences</div>
+      <div id="zen-seq-saved-list" class="projects-list"></div>
+      <div class="zen-seq-group-hdr" style="margin-top: 12px;">🕘 Recent &amp; Old Sequences</div>
+      <div id="zen-seq-recent-list" class="projects-list"></div>
+    </div>
+    <div style="display:flex; justify-content:flex-end; margin-top: 10px;">
+      <button id="zen-seq-open-vault-btn" type="button" class="studio-btn is-sm is-ghost">Open Full Song Vault…</button>
+    </div>
+  </dialog>
 
   <!-- Progression Recipes Modal -->
   <dialog id="recipes-dialog" class="studio-dialog" aria-labelledby="recipes-dialog-title">

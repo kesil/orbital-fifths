@@ -4396,18 +4396,179 @@ html.is-zen-view body {
   white-space: nowrap;
 }
 
+.zen-prog-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.zen-sec-tabs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.zen-section-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
+}
+
+.zen-sec-tab {
+  position: relative;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  touch-action: manipulation;
+}
+
+.zen-sec-tab:hover {
+  border-color: var(--cyan);
+  color: #f8fafc;
+}
+
+.zen-sec-tab.has-chords {
+  color: #e2e8f0;
+  border-color: rgba(245, 184, 65, 0.36);
+}
+
+.zen-sec-tab.has-chords::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex-shrink: 0;
+}
+
+.zen-sec-tab.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #f0f9ff;
+}
+
+.zen-sec-tab.is-playing {
+  background: rgba(245, 184, 65, 0.24);
+  border-color: rgba(245, 184, 65, 0.85);
+  color: #fef08a;
+}
+
+.zen-sec-next-btn {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  background: #151e30;
+  border: 1px solid var(--border-strong);
+  color: #cbd5e1;
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zen-sec-next-btn:hover {
+  border-color: var(--cyan);
+  color: #f8fafc;
+}
+
 .zen-prog-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
-  min-height: 42px;
+  min-height: 36px;
   background: rgba(13, 18, 29, 0.85);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 3px 5px;
+  border-radius: 9px;
+  padding: 2px 4px;
   min-width: 0;
   overflow: hidden;
+}
+
+.zen-seq-bank-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.zen-prog-row .zen-icon-btn {
+  min-width: 32px;
+  width: 32px;
+  min-height: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+
+.zen-icon-btn.is-save {
+  color: #fde68a;
+  border-color: rgba(245, 184, 65, 0.45);
+  background: rgba(245, 184, 65, 0.14);
+}
+
+.zen-bank-btn {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #151e30;
+  border: 1px solid var(--border-strong);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.zen-bank-btn:hover {
+  border-color: var(--cyan);
+}
+
+.zen-saved-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+  padding: 0 4px;
+  border-radius: 999px;
+  line-height: 15px;
+}
+
+.zen-seq-dialog-scroll {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.zen-seq-group-hdr {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
 }
 
 .zen-sec-pill {
@@ -4429,13 +4590,13 @@ html.is-zen-view body {
   gap: 4px;
   min-width: 0;
   overflow: hidden;
-  height: 36px;
+  height: 32px;
 }
 
 .zen-prog-pill {
   flex: 1 1 0%;
   min-width: 0;
-  height: 34px;
+  height: 30px;
   padding: 0 3px;
   border-radius: 7px;
   background: #172033;
